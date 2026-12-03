@@ -262,11 +262,100 @@ class Profile {
         );
 }
 
+/// Motif de vibration des rappels.
+enum VibrationStyle { courte, normale, insistante }
+
+extension VibrationStyleInfo on VibrationStyle {
+  String get label => switch (this) {
+        VibrationStyle.courte => 'Courte',
+        VibrationStyle.normale => 'Normale',
+        VibrationStyle.insistante => 'Insistante',
+      };
+
+  /// Motif Android : pause, vibration, pause, vibration... (millisecondes).
+  List<int> get pattern => switch (this) {
+        VibrationStyle.courte => const [0, 300],
+        VibrationStyle.normale => const [0, 500, 250, 500],
+        VibrationStyle.insistante => const [0, 900, 400, 900, 400, 900, 400, 900],
+      };
+}
+
+/// Son et vibration des rappels. [soundUri] vide : son par défaut du
+/// téléphone. Le son et la vibration sont indépendants.
+class AlertSettings {
+  final bool sound;
+  final String soundUri;
+  final String soundTitle;
+  final bool vibrate;
+  final VibrationStyle vibration;
+
+  const AlertSettings({
+    this.sound = true,
+    this.soundUri = '',
+    this.soundTitle = '',
+    this.vibrate = true,
+    this.vibration = VibrationStyle.normale,
+  });
+
+  AlertSettings copyWith({
+    bool? sound,
+    String? soundUri,
+    String? soundTitle,
+    bool? vibrate,
+    VibrationStyle? vibration,
+  }) =>
+      AlertSettings(
+        sound: sound ?? this.sound,
+        soundUri: soundUri ?? this.soundUri,
+        soundTitle: soundTitle ?? this.soundTitle,
+        vibrate: vibrate ?? this.vibrate,
+        vibration: vibration ?? this.vibration,
+      );
+
+  /// Nom affiché de la sonnerie.
+  String get soundLabel => !sound
+      ? 'Aucun son'
+      : soundUri.isEmpty
+          ? 'Son de notification du téléphone'
+          : (soundTitle.isEmpty ? 'Sonnerie choisie' : soundTitle);
+
+  Map<String, dynamic> toJson() => {
+        'sound': sound,
+        'soundUri': soundUri,
+        'soundTitle': soundTitle,
+        'vibrate': vibrate,
+        'vibration': vibration.name,
+      };
+
+  factory AlertSettings.fromJson(Map<String, dynamic>? j) => j == null
+      ? const AlertSettings()
+      : AlertSettings(
+          sound: (j['sound'] ?? true) as bool,
+          soundUri: (j['soundUri'] ?? '') as String,
+          soundTitle: (j['soundTitle'] ?? '') as String,
+          vibrate: (j['vibrate'] ?? true) as bool,
+          vibration: VibrationStyle.values.firstWhere((v) => v.name == j['vibration'],
+              orElse: () => VibrationStyle.normale),
+        );
+
+  @override
+  bool operator ==(Object other) =>
+      other is AlertSettings &&
+      other.sound == sound &&
+      other.soundUri == soundUri &&
+      other.vibrate == vibrate &&
+      other.vibration == vibration;
+
+  @override
+  int get hashCode => Object.hash(sound, soundUri, vibrate, vibration);
+}
+
 /// Toutes les données hors historique.
 class AppData {
   List<Medication> meds;
   List<Reminder> reminders;
   Profile profile;
+  AlertSettings alerts;
   bool onboardingDone;
   int nextNid;
 
@@ -274,6 +363,7 @@ class AppData {
     List<Medication>? meds,
     List<Reminder>? reminders,
     Profile? profile,
+    this.alerts = const AlertSettings(),
     this.onboardingDone = false,
     this.nextNid = 1,
   })  : meds = meds ?? [],
@@ -298,6 +388,7 @@ class AppData {
         'meds': meds.map((m) => m.toJson()).toList(),
         'reminders': reminders.map((r) => r.toJson()).toList(),
         'profile': profile.toJson(),
+        'alerts': alerts.toJson(),
         'onboardingDone': onboardingDone,
         'nextNid': nextNid,
       };
@@ -312,6 +403,8 @@ class AppData {
         profile: Profile.fromJson(j['profile'] == null
             ? null
             : Map<String, dynamic>.from(j['profile'])),
+        alerts: AlertSettings.fromJson(
+            j['alerts'] == null ? null : Map<String, dynamic>.from(j['alerts'])),
         onboardingDone: (j['onboardingDone'] ?? false) as bool,
         nextNid: (j['nextNid'] ?? 1) as int,
       );

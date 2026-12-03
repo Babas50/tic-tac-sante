@@ -2,8 +2,10 @@
 // « Pris / Dans 30 min / Dans 1 h », relances. Aucune connexion internet.
 
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -17,8 +19,8 @@ import 'storage.dart';
 final FlutterLocalNotificationsPlugin notifPlugin =
     FlutterLocalNotificationsPlugin();
 
-const channelId = 'rappels_prises_v1';
 const channelName = 'Rappels de prise';
+const _channelDescription = 'Rappels pour prendre vos médicaments';
 const _icon = 'ic_notification';
 
 const actionTaken = 'pris';
@@ -52,25 +54,58 @@ Future<void> initNotifications(
     onDidReceiveNotificationResponse: onResponse,
     onDidReceiveBackgroundNotificationResponse: notificationBackgroundHandler,
   );
-  await androidNotif?.createNotificationChannel(const AndroidNotificationChannel(
-    channelId,
+}
+
+/// Réglages son et vibration utilisés pour les notifications.
+AlertSettings _alerts = const AlertSettings();
+
+AndroidNotificationSound? _sound(AlertSettings a) =>
+    a.sound && a.soundUri.isNotEmpty ? UriAndroidNotificationSound(a.soundUri) : null;
+
+Int64List? _pattern(AlertSettings a) =>
+    a.vibrate ? Int64List.fromList(a.vibration.pattern) : null;
+
+/// Crée le canal correspondant à [a] et supprime les anciens canaux de
+/// rappels : sur Android 8 et plus, le son et la vibration d'un canal ne
+/// peuvent plus changer une fois créé.
+Future<void> applyAlertSettings(AlertSettings a) async {
+  _alerts = a;
+  final android = androidNotif;
+  if (android == null) return;
+  final id = alertChannelId(a);
+  await android.createNotificationChannel(AndroidNotificationChannel(
+    id,
     channelName,
-    description: 'Rappels pour prendre vos médicaments',
+    description: _channelDescription,
     importance: Importance.max,
-    playSound: true,
-    enableVibration: true,
+    playSound: a.sound,
+    sound: _sound(a),
+    enableVibration: a.vibrate,
+    vibrationPattern: _pattern(a),
   ));
+  try {
+    final existing = await android.getNotificationChannels() ?? [];
+    for (final old in staleAlertChannels(existing.map((c) => c.id), id)) {
+      await android.deleteNotificationChannel(channelId: old);
+    }
+  } catch (e) {
+    debugPrint('Nettoyage des canaux impossible : $e');
+  }
 }
 
 NotificationDetails _details(String body, {bool actions = true}) =>
     NotificationDetails(
       android: AndroidNotificationDetails(
-        channelId,
+        alertChannelId(_alerts),
         channelName,
-        channelDescription: 'Rappels pour prendre vos médicaments',
+        channelDescription: _channelDescription,
         icon: _icon,
         importance: Importance.max,
         priority: Priority.max,
+        playSound: _alerts.sound,
+        sound: _sound(_alerts),
+        enableVibration: _alerts.vibrate,
+        vibrationPattern: _pattern(_alerts),
         category: AndroidNotificationCategory.reminder,
         visibility: NotificationVisibility.public,
         color: const Color(0xFF6A3DE8),
@@ -88,11 +123,17 @@ NotificationDetails _details(String body, {bool actions = true}) =>
       ),
     );
 
-/// Reprogramme toutes les alarmes à partir des données.
+/// Reprogramme toutes les alarmes à partir des données, sur le canal qui
+/// correspond aux réglages son et vibration.
 Future<void> scheduleAll(AppData data, List<HistoryEntry> history) async {
   await initTimezone();
   final android = androidNotif;
   if (android == null) return;
+  try {
+    await applyAlertSettings(data.alerts);
+  } catch (e) {
+    debugPrint('Canal de notification : $e');
+  }
   var exact = true;
   try {
     exact = await android.canScheduleExactNotifications() ?? true;
@@ -124,6 +165,41 @@ Future<void> cancelOccurrence(int nid, String date) async {
       await notifPlugin.cancel(id: id);
     } catch (_) {}
   }
+}
+
+/// Résultat du sélecteur de sonneries Android.
+class PickedSound {
+  final bool silent;
+  final String uri;
+  final String title;
+  const PickedSound({this.silent = false, this.uri = '', this.title = ''});
+}
+
+const _sons = MethodChannel('fr.babas50.tictac/sons');
+
+/// Ouvre le sélecteur de sonneries du téléphone. Null si la personne annule.
+Future<PickedSound?> pickSound(AlertSettings current) async {
+  final r = await _sons.invokeMapMethod<String, dynamic>('pickSound', {
+    'current': !current.sound
+        ? null
+        : current.soundUri.isEmpty
+            ? 'default'
+            : current.soundUri,
+  });
+  if (r == null) return null;
+  if (r['silent'] == true) return const PickedSound(silent: true);
+  return PickedSound(uri: (r['uri'] ?? '') as String, title: (r['title'] ?? '') as String);
+}
+
+/// Notification immédiate avec le son et la vibration choisis.
+Future<void> showAlertTest() async {
+  const body = 'Voici le son et la vibration de vos rappels.';
+  await notifPlugin.show(
+    id: testNotificationId,
+    title: 'Essai du son et de la vibration',
+    body: body,
+    notificationDetails: _details(body, actions: false),
+  );
 }
 
 Future<void> showTestNotification() async {

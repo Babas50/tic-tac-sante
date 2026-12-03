@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/notifications.dart';
 import '../core/store.dart';
+import 'alert_settings_panel.dart';
 import 'export_screen.dart';
 import 'permissions_panel.dart';
 import 'profile_form.dart';
@@ -106,6 +107,8 @@ class SettingsScreen extends StatelessWidget {
                 ],
               ),
             ),
+            _Section('Sonnerie et vibreur'),
+            AlertSettingsPanel(store: store),
             _Section('Pour le médecin'),
             _Pad(BigButton('Export pour le médecin (PDF)',
                 icon: Icons.picture_as_pdf_rounded,

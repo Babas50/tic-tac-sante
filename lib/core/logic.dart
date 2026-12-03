@@ -476,3 +476,27 @@ String durationLabel(Duration d) {
   if (h == 0) return '$m min';
   return m == 0 ? '$h h' : '$h h ${m.toString().padLeft(2, '0')}';
 }
+
+// --- Son et vibration -------------------------------------------------------
+
+/// Préfixe des canaux de notification des rappels (l'ancien canal
+/// « rappels_prises_v1 » en fait partie).
+const alertChannelPrefix = 'rappels_';
+
+/// Identifiant du canal Android pour ces réglages. Sur Android 8 et plus, le
+/// son et la vibration appartiennent au canal et ne changent plus après sa
+/// création : chaque combinaison a donc son propre canal.
+String alertChannelId(AlertSettings a) {
+  final key = '${a.sound ? (a.soundUri.isEmpty ? 'defaut' : a.soundUri) : 'muet'}'
+      '|${a.vibrate ? a.vibration.name : 'sans'}';
+  // FNV-1a 32 bits : stable d'une version de Dart à l'autre.
+  var h = 0x811c9dc5;
+  for (final b in utf8.encode(key)) {
+    h = ((h ^ b) * 0x01000193) & 0xffffffff;
+  }
+  return '${alertChannelPrefix}v2_${h.toRadixString(16).padLeft(8, '0')}';
+}
+
+/// Canaux de rappels devenus inutiles, à supprimer.
+List<String> staleAlertChannels(Iterable<String> existing, String current) =>
+    existing.where((id) => id.startsWith(alertChannelPrefix) && id != current).toList();
