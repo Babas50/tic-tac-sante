@@ -15,6 +15,7 @@ import 'package:rappel_medicaments/ui/intake_screen.dart';
 import 'package:rappel_medicaments/ui/library_screen.dart';
 import 'package:rappel_medicaments/ui/onboarding_screen.dart';
 import 'package:rappel_medicaments/ui/reminder_edit_screen.dart';
+import 'package:rappel_medicaments/ui/settings_screen.dart';
 
 import 'package:rappel_medicaments/core/logic.dart';
 import 'package:rappel_medicaments/core/models.dart';
@@ -61,11 +62,28 @@ void main() {
     'historique-ponctuelle': () =>
         Scaffold(body: SafeArea(child: HistoryScreen(store: withExtra(makeStore(now), now)))),
     'aujourdhui-ponctuelle': () => HomeShell(store: withExtra(makeStore(now), now)),
+    'reglages-son': () => Scaffold(body: SafeArea(child: SettingsScreen(store: makeStore(now)))),
+    'reglages-vibreur-seul': () {
+      final s = makeStore(now);
+      s.data.alerts = const AlertSettings(sound: false, vibration: VibrationStyle.insistante);
+      return Scaffold(body: SafeArea(child: SettingsScreen(store: s)));
+    },
+    'reglages-sonnerie-choisie': () {
+      final s = makeStore(now);
+      s.data.alerts = const AlertSettings(
+          soundUri: 'content://media/internal/audio/media/7', soundTitle: 'Carillon', vibrate: false);
+      return Scaffold(body: SafeArea(child: SettingsScreen(store: s)));
+    },
+    'reglages-silencieux': () {
+      final s = makeStore(now);
+      s.data.alerts = const AlertSettings(sound: false, vibrate: false);
+      return Scaffold(body: SafeArea(child: SettingsScreen(store: s)));
+    },
   };
   for (final scale in [1.0, 1.6]) {
     for (final e in shots.entries) {
       testWidgets('capture ${e.key} x$scale', (tester) async {
-        tester.view.physicalSize = Size(411 * 2, (e.key == 'nouveau-rappel' || e.key == 'verifier-import' ? 2400 : 1100) * 2.0);
+        tester.view.physicalSize = Size(411 * 2, (e.key == 'nouveau-rappel' || e.key == 'verifier-import' ? 2400 : e.key.startsWith('reglages') ? 1500 : 1100) * 2.0);
         tester.view.devicePixelRatio = 2;
         addTearDown(tester.view.reset);
         await tester.pumpWidget(wrap(e.value(), scale));

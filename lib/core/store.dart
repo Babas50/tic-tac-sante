@@ -102,6 +102,15 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Change le son et la vibration des rappels, puis reprogramme tous les
+  /// rappels sur le canal correspondant.
+  Future<void> setAlerts(AlertSettings a) async {
+    data.alerts = a;
+    await _saveData();
+    await _reschedule();
+    notifyListeners();
+  }
+
   Future<void> completeOnboarding() async {
     data.onboardingDone = true;
     await _saveData();
@@ -340,6 +349,8 @@ class AppStore extends ChangeNotifier {
         .map((e) => HistoryEntry.fromJson(Map<String, dynamic>.from(e)))
         .toList();
     newData.onboardingDone = true;
+    // La sonnerie dépend du téléphone : on garde celle de ce téléphone.
+    newData.alerts = data.alerts;
     final maxNid = newData.reminders.fold<int>(0, (m, r) => r.nid > m ? r.nid : m);
     if (newData.nextNid <= maxNid) newData.nextNid = maxNid + 1;
     data = newData;
