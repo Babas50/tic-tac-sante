@@ -77,23 +77,41 @@ class TodayScreen extends StatelessWidget {
               onPressed: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => RemindersListScreen(store: store)))),
         ));
-        // Place pour le bouton flottant, qui ne doit rien cacher.
+        // Place pour le bouton flottant (56 de haut + 16 de marge), qui ne doit
+        // jamais cacher la fin de la liste.
         children.add(const SizedBox(height: 110));
         return Stack(
           children: [
             ListView(children: children),
+            // Bouton flottant volontairement différent du « J'ai pris » des
+            // cartes (bleu-vert, rectangle pleine largeur) : pilule compacte
+            // alignée à droite, jaune comme les prises ponctuelles qu'il crée,
+            // bordure dorée et ombre nette pour le détacher du contenu.
             Positioned(
               right: 16,
               bottom: 16,
               left: 16,
               child: Align(
                 alignment: Alignment.centerRight,
-                child: FloatingActionButton.extended(
-                  heroTag: 'prise-hors-rappel',
-                  onPressed: () => Navigator.push(
-                      context, MaterialPageRoute(builder: (_) => IntakeScreen(store: store))),
-                  icon: const Icon(Icons.add_rounded, size: 28),
-                  label: const Text('J\'ai pris un médicament'),
+                child: Semantics(
+                  label: 'J\'ai pris un médicament en plus, hors rappel',
+                  button: true,
+                  excludeSemantics: true,
+                  child: FloatingActionButton.extended(
+                    heroTag: 'prise-hors-rappel',
+                    tooltip: 'J\'ai pris un médicament en plus, hors rappel',
+                    onPressed: () => Navigator.push(
+                        context, MaterialPageRoute(builder: (_) => IntakeScreen(store: store))),
+                    backgroundColor: extraTag,
+                    foregroundColor: extraInk,
+                    elevation: 8,
+                    highlightElevation: 12,
+                    shape: const StadiumBorder(side: BorderSide(color: extraLine, width: 1.5)),
+                    extendedPadding: const EdgeInsetsDirectional.only(start: 16, end: 22),
+                    extendedIconLabelSpacing: 8,
+                    icon: const Icon(Icons.add_rounded, size: 26),
+                    label: const Text('Prise en plus'),
+                  ),
                 ),
               ),
             ),

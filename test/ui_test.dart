@@ -117,11 +117,18 @@ void main() {
     await tester.pumpWidget(wrap(HomeShell(store: makeStore(now)), 1.0));
     final nav = tester.getRect(find.text('Réglages'));
     expect(nav.top, greaterThan(600));
-    // Le bouton « J'ai pris un médicament » flotte au-dessus des onglets.
-    expect(find.text('J\'ai pris un médicament'), findsOneWidget);
-    final fab = tester.getRect(find.text('J\'ai pris un médicament'));
+    // Le bouton « Prise en plus » flotte au-dessus des onglets.
+    expect(find.text('Prise en plus'), findsOneWidget);
+    final fab = tester.getRect(find.byType(FloatingActionButton));
     expect(fab.bottom, lessThan(nav.top));
     expect(fab.top, greaterThan(400));
+    // Au moins 16 de marge au-dessus des onglets, et une pilule compacte
+    // alignée à droite (pas un bouton pleine largeur comme « J'ai pris »).
+    final bodyBottom = tester.getRect(find.byType(IndexedStack)).bottom;
+    expect(bodyBottom - fab.bottom, greaterThanOrEqualTo(16));
+    // (la police de test, plus large que la vraie, gonfle la largeur.)
+    expect(fab.left, greaterThan(60));
+    expect(fab.right, closeTo(411 - 16, 1));
   });
 
   for (final label in ['1 jour sur 2', 'Tous les ... jours', 'Certains jours de la semaine', 'Une seule fois']) {
