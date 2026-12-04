@@ -6,6 +6,7 @@ import '../core/models.dart';
 import '../core/store.dart';
 import 'intake_screen.dart';
 import 'intake_sheet.dart';
+import 'movable_fab.dart';
 import 'reminders_list_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -84,32 +85,34 @@ class TodayScreen extends StatelessWidget {
           children: [
             ListView(children: children),
             // Bouton flottant volontairement différent du « J'ai pris » des
-            // cartes (bleu-vert, rectangle pleine largeur) : pilule compacte
-            // alignée à droite, jaune comme les prises ponctuelles qu'il crée,
-            // bordure dorée et ombre nette pour le détacher du contenu.
-            Positioned(
-              right: 16,
-              bottom: 16,
-              left: 16,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Semantics(
+            // cartes (bleu-vert, rectangle pleine largeur) : pilule compacte,
+            // jaune comme les prises ponctuelles qu'il crée, bordure dorée et
+            // ombre nette pour le détacher du contenu. En bas à droite par
+            // défaut ; un appui long permet de le déplacer (voir MovableFab).
+            Positioned.fill(
+              child: MovableFab(
+                position: store.data.fabPosition,
+                onMoved: store.setFabPosition,
+                builder: (context, moving) => Semantics(
                   label: 'J\'ai pris un médicament en plus, hors rappel',
+                  hint: 'Appui long puis glisser pour déplacer le bouton',
                   button: true,
                   excludeSemantics: true,
+                  // Pas d'infobulle : elle s'ouvrirait aussi sur un appui long.
                   child: FloatingActionButton.extended(
                     heroTag: 'prise-hors-rappel',
-                    tooltip: 'J\'ai pris un médicament en plus, hors rappel',
                     onPressed: () => Navigator.push(
                         context, MaterialPageRoute(builder: (_) => IntakeScreen(store: store))),
                     backgroundColor: extraTag,
                     foregroundColor: extraInk,
-                    elevation: 8,
-                    highlightElevation: 12,
-                    shape: const StadiumBorder(side: BorderSide(color: extraLine, width: 1.5)),
+                    elevation: moving ? 16 : 8,
+                    highlightElevation: moving ? 16 : 12,
+                    shape: StadiumBorder(
+                        side: BorderSide(
+                            color: moving ? extraInk : extraLine, width: moving ? 2.5 : 1.5)),
                     extendedPadding: const EdgeInsetsDirectional.only(start: 16, end: 22),
                     extendedIconLabelSpacing: 8,
-                    icon: const Icon(Icons.add_rounded, size: 26),
+                    icon: Icon(moving ? Icons.open_with_rounded : Icons.add_rounded, size: 26),
                     label: const Text('Prise en plus'),
                   ),
                 ),

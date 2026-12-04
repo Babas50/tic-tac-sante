@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/models.dart';
 import '../core/notifications.dart';
 import '../core/store.dart';
 import 'alert_settings_panel.dart';
@@ -109,6 +110,25 @@ class SettingsScreen extends StatelessWidget {
             ),
             _Section('Sonnerie et vibreur'),
             AlertSettingsPanel(store: store),
+            _Section('Bouton « Prise en plus »'),
+            _Pad(Text(
+                store.data.fabPosition.isStandard
+                    ? 'Le bouton jaune est en bas à droite de l\'écran Aujourd\'hui. '
+                        'Pour le déplacer, gardez le doigt appuyé dessus puis faites-le glisser.'
+                    : 'Vous avez déplacé le bouton jaune de l\'écran Aujourd\'hui. '
+                        'Vous pouvez le remettre à sa place d\'origine, en bas à droite.',
+                style: t.bodyMedium)),
+            _Pad(BigButton('Réinitialiser la position',
+                icon: Icons.restart_alt_rounded,
+                kind: BigButtonKind.outline,
+                onPressed: store.data.fabPosition.isStandard
+                    ? null
+                    : () async {
+                        await store.setFabPosition(FabPosition.standard);
+                        if (context.mounted) {
+                          showMessage(context, 'Le bouton « Prise en plus » est revenu en bas à droite.');
+                        }
+                      })),
             _Section('Pour le médecin'),
             _Pad(BigButton('Export pour le médecin (PDF)',
                 icon: Icons.picture_as_pdf_rounded,

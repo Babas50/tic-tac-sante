@@ -111,6 +111,14 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Enregistre la position du bouton flottant (sans reprogrammer les rappels).
+  Future<void> setFabPosition(FabPosition p) async {
+    if (p == data.fabPosition) return;
+    data.fabPosition = p;
+    notifyListeners();
+    await _saveData();
+  }
+
   Future<void> completeOnboarding() async {
     data.onboardingDone = true;
     await _saveData();
@@ -351,6 +359,8 @@ class AppStore extends ChangeNotifier {
     newData.onboardingDone = true;
     // La sonnerie dépend du téléphone : on garde celle de ce téléphone.
     newData.alerts = data.alerts;
+    // Idem pour la place du bouton flottant (taille d'écran propre au téléphone).
+    newData.fabPosition = data.fabPosition;
     final maxNid = newData.reminders.fold<int>(0, (m, r) => r.nid > m ? r.nid : m);
     if (newData.nextNid <= maxNid) newData.nextNid = maxNid + 1;
     data = newData;
