@@ -351,11 +351,44 @@ class AlertSettings {
 }
 
 /// Toutes les données hors historique.
+/// Position du bouton flottant « Prise en plus », choisie par un appui long
+/// puis un glisser. Indépendante de la taille de l'écran : collé au bord
+/// gauche ou droit, et hauteur en fraction de l'espace libre (0 = tout en
+/// haut, 1 = tout en bas). Survit ainsi à la rotation et aux changements de
+/// taille de police.
+class FabPosition {
+  final bool left;
+  final double y;
+
+  const FabPosition({this.left = false, this.y = 1});
+
+  /// Position d'origine : en bas à droite.
+  static const standard = FabPosition();
+
+  bool get isStandard => !left && y >= 1;
+
+  Map<String, dynamic> toJson() => {'side': left ? 'left' : 'right', 'y': y};
+
+  factory FabPosition.fromJson(Map<String, dynamic>? j) {
+    if (j == null) return standard;
+    final raw = j['y'];
+    final y = raw is num && raw.isFinite ? raw.toDouble().clamp(0.0, 1.0) : 1.0;
+    return FabPosition(left: j['side'] == 'left', y: y);
+  }
+
+  @override
+  bool operator ==(Object other) => other is FabPosition && other.left == left && other.y == y;
+
+  @override
+  int get hashCode => Object.hash(left, y);
+}
+
 class AppData {
   List<Medication> meds;
   List<Reminder> reminders;
   Profile profile;
   AlertSettings alerts;
+  FabPosition fabPosition;
   bool onboardingDone;
   int nextNid;
 
@@ -364,6 +397,7 @@ class AppData {
     List<Reminder>? reminders,
     Profile? profile,
     this.alerts = const AlertSettings(),
+    this.fabPosition = FabPosition.standard,
     this.onboardingDone = false,
     this.nextNid = 1,
   })  : meds = meds ?? [],
@@ -389,6 +423,7 @@ class AppData {
         'reminders': reminders.map((r) => r.toJson()).toList(),
         'profile': profile.toJson(),
         'alerts': alerts.toJson(),
+        'fabPosition': fabPosition.toJson(),
         'onboardingDone': onboardingDone,
         'nextNid': nextNid,
       };
@@ -405,6 +440,9 @@ class AppData {
             : Map<String, dynamic>.from(j['profile'])),
         alerts: AlertSettings.fromJson(
             j['alerts'] == null ? null : Map<String, dynamic>.from(j['alerts'])),
+        fabPosition: FabPosition.fromJson(j['fabPosition'] is Map
+            ? Map<String, dynamic>.from(j['fabPosition'])
+            : null),
         onboardingDone: (j['onboardingDone'] ?? false) as bool,
         nextNid: (j['nextNid'] ?? 1) as int,
       );
