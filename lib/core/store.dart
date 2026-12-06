@@ -255,13 +255,6 @@ class AppStore extends ChangeNotifier {
     await _afterOccurrenceChange(o);
   }
 
-  Future<void> undoTaken(Occurrence o) async {
-    history.removeWhere((h) =>
-        h.key == o.key &&
-        (h.status == HistoryStatus.pris || h.status == HistoryStatus.oublie));
-    await _afterOccurrenceChange(o);
-  }
-
   Future<void> snooze(Occurrence o, Duration d) async {
     final now = DateTime.now();
     history.add(_entry(o, HistoryStatus.decale, actual: now, until: now.add(d)));
