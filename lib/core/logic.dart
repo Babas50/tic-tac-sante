@@ -125,7 +125,6 @@ bool repeatsOn(Reminder r, DateTime day) {
   return diff >= 0 && diff % r.intervalDays == 0;
 }
 
-const weekdayShort = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 const weekdayLong = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 
 /// « Tous les jours », « 1 jour sur 2 », « Lundi, mercredi », « Le 24/11/2026 ».

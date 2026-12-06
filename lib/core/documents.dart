@@ -89,10 +89,6 @@ class Documents {
     return docs;
   }
 
-  static Future<void> delete(SavedDoc d) async {
-    if (d.file.existsSync()) d.file.deleteSync();
-  }
-
   /// Ouvre le PDF dans le lecteur du téléphone. Faux si impossible.
   static Future<bool> open(SavedDoc d, {String mime = pdfMime}) async {
     if (d.downloadsUri == null) return false;
