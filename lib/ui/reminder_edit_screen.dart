@@ -36,13 +36,26 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
   bool limited = false;
   DateTime endDate = dayOnly(DateTime.now()).add(const Duration(days: 6));
 
+  /// Premier jour d'un traitement déjà commencé (tous les jours ou certains
+  /// jours de la semaine) ; null : il commence avec le rappel.
+  DateTime? begun;
+
   bool get editing => widget.reminder != null;
+
+  bool get cycle => freq == _Freq.every2 || freq == _Freq.every3 || freq == _Freq.everyN;
+
+  /// Premier jour de prise prévu par le rappel lui-même.
+  DateTime get reminderStart {
+    if (cycle) return startDate;
+    final r = widget.reminder;
+    return r != null && r.type == ReminderType.daily ? dayOnly(r.createdAt) : dayOnly(DateTime.now());
+  }
 
   /// Premier jour du traitement, pour compter sa durée.
   DateTime get firstDay {
-    if (freq == _Freq.every2 || freq == _Freq.every3 || freq == _Freq.everyN) return startDate;
-    final r = widget.reminder;
-    return r != null && r.type == ReminderType.daily ? dayOnly(r.createdAt) : dayOnly(DateTime.now());
+    final b = begun;
+    if (cycle || b == null) return reminderStart;
+    return b.isBefore(reminderStart) ? b : reminderStart;
   }
 
   int get days => treatmentDays(firstDay, endDate);
@@ -68,6 +81,7 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
         limited = true;
         endDate = parseDateKey(r.endDate!);
       }
+      if (r.treatmentStart != null) begun = parseDateKey(r.treatmentStart!);
       if (r.type == ReminderType.once) {
         freq = _Freq.once;
       } else if (r.repeat == Recurrence.weekdays) {
@@ -87,11 +101,14 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
     }
   }
 
-  Future<void> _addTime([TimeOfDay? preset]) async {
+  /// Ajoute une heure de prise, ou remplace [replacing] si on touche une
+  /// heure déjà choisie. Valable aussi en modification : chaque heure en plus
+  /// devient un rappel de plus pour le même médicament.
+  Future<void> _addTime([TimeOfDay? preset, TimeOfDay? replacing]) async {
     final t = preset ??
         await showTimePicker(
           context: context,
-          initialTime: const TimeOfDay(hour: 8, minute: 0),
+          initialTime: replacing ?? const TimeOfDay(hour: 8, minute: 0),
           helpText: 'Choisissez l\'heure',
           cancelText: 'Annuler',
           confirmText: 'Valider',
@@ -102,7 +119,7 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
         );
     if (t == null) return;
     setState(() {
-      if (editing) times.clear();
+      if (replacing != null) times.remove(replacing);
       if (!times.contains(t)) times.add(t);
       times.sort((a, b) => (a.hour * 60 + a.minute).compareTo(b.hour * 60 + b.minute));
     });
@@ -124,6 +141,27 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
     final n = days;
     setState(() {
       startDate = d;
+      endDate = firstDay.add(Duration(days: n - 1));
+    });
+  }
+
+  /// Le traitement a commencé avant le rappel : on choisit son premier jour,
+  /// et la durée se compte depuis ce jour-là.
+  Future<void> _pickBegun() async {
+    final last = reminderStart;
+    final d = await showDatePicker(
+      context: context,
+      initialDate: firstDay,
+      firstDate: last.subtract(const Duration(days: 365)),
+      lastDate: last,
+      helpText: 'Premier jour du traitement',
+      cancelText: 'Annuler',
+      confirmText: 'Valider',
+    );
+    if (d == null) return;
+    final n = days;
+    setState(() {
+      begun = d.isBefore(last) ? d : null;
       endDate = firstDay.add(Duration(days: n - 1));
     });
   }
@@ -187,9 +225,14 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
       _Freq.everyN => customDays,
       _ => 1,
     };
+    // Le rappel modifié garde son heure s'il l'a encore (l'historique de ses
+    // prises y est rattaché) ; les autres heures deviennent de nouveaux rappels.
+    final r0 = widget.reminder;
+    final kept = r0 == null ? -1 : times.indexOf(TimeOfDay(hour: r0.hour, minute: r0.minute));
+    final mine = kept >= 0 ? kept : 0;
     for (var i = 0; i < times.length; i++) {
       final t = times[i];
-      final existing = (i == 0) ? widget.reminder : null;
+      final existing = (i == mine) ? widget.reminder : null;
       final r = Reminder(
         id: existing?.id ?? newId(),
         medId: medId!,
@@ -207,6 +250,8 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
         startDate: interval > 1 ? dateKey(startDate) : null,
         weekdays: freq == _Freq.weekdays ? (weekdays.toList()..sort()) : [],
         endDate: freq != _Freq.once && limited ? dateKey(endDate) : null,
+        treatmentStart:
+            freq != _Freq.once && limited && firstDay.isBefore(reminderStart) ? dateKey(firstDay) : null,
         site: siteUnits.contains(unit) ? site : '',
       );
       await store.saveReminder(r);
@@ -270,6 +315,12 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
     ];
   }
 
+  /// Rang d'aujourd'hui dans le traitement, s'il a déjà commencé.
+  int? get _dayToday {
+    final k = treatmentDays(firstDay, dayOnly(DateTime.now()));
+    return k > 1 && k <= days ? k : null;
+  }
+
   /// Durée du traitement : sans fin, ou un nombre de jours.
   List<Widget> _durationSection(TextTheme t) {
     final n = siteUnits.contains(unit) ? 6 : 5;
@@ -319,7 +370,21 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
         const SizedBox(height: 12),
         Text('Du ${fmt.format(firstDay)}', style: t.bodyLarge),
         Text('au ${fmt.format(endDate)} inclus', style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w700)),
+        if (_dayToday case final k?) ...[
+          const SizedBox(height: 4),
+          Text('Aujourd\'hui : jour $k sur $days', style: t.bodyLarge?.copyWith(color: brand)),
+        ],
         const SizedBox(height: 8),
+        if (!cycle) ...[
+          BigButton(
+              firstDay.isBefore(reminderStart)
+                  ? 'Changer le premier jour'
+                  : 'Le traitement a déjà commencé ?',
+              icon: Icons.history_rounded,
+              kind: BigButtonKind.outline,
+              onPressed: _pickBegun),
+          const SizedBox(height: 8),
+        ],
         BigButton('Choisir le dernier jour',
             icon: Icons.calendar_month_rounded,
             kind: BigButtonKind.outline,
@@ -447,8 +512,8 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
                         ),
                       ],
 
-                      FieldLabel(editing ? '3. À quelle heure ?' : '3. À quelle(s) heure(s) ?',
-                          help: editing ? null : 'Vous pouvez ajouter plusieurs heures.'),
+                      const FieldLabel('3. À quelle(s) heure(s) ?',
+                          help: 'Vous pouvez ajouter plusieurs heures. Touchez une heure pour la changer.'),
                       Wrap(
                         spacing: 10,
                         runSpacing: 10,
@@ -461,7 +526,7 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
                               backgroundColor: momentStyle(momentOf(tm.hour)).background,
                               deleteIcon: const Icon(Icons.close_rounded, size: 26),
                               onDeleted: () => setState(() => times.remove(tm)),
-                              onPressed: editing ? () => _addTime() : null,
+                              onPressed: () => _addTime(null, tm),
                             ),
                         ],
                       ),
@@ -487,7 +552,7 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      BigButton(editing ? 'Changer l\'heure' : 'Autre heure...',
+                      BigButton('Autre heure...',
                           icon: Icons.access_time_rounded,
                           kind: BigButtonKind.outline,
                           onPressed: () => _addTime()),
