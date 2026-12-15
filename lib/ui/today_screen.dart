@@ -38,7 +38,7 @@ class TodayScreen extends StatelessWidget {
                 kind: IntakeKind.extra,
                 time: hm(h.actual ?? h.planned),
                 title: h.medName,
-                quantity: formatQuantity(h.quantity, h.unit),
+                quantity: formatDose(h.quantity, h.unit, h.site),
                 detail: 'Prise en plus',
                 onTap: () => showEntrySheet(context, store, h),
               )
@@ -131,7 +131,7 @@ class TodayScreen extends StatelessWidget {
         kind: IntakeKind.taken,
         time: hm(o.planned),
         title: o.medName,
-        quantity: formatQuantity(o.reminder.quantity, o.reminder.unit),
+        quantity: formatDose(o.reminder.quantity, o.reminder.unit, o.reminder.site),
         detail: 'Pris à ${hm(st.takenAt ?? o.planned)}',
         onTap: () {
           if (entry != null) showEntrySheet(context, store, entry);
@@ -331,7 +331,7 @@ class OccurrenceCard extends StatelessWidget {
                   children: [
                     if (big) Text(hm(occ.planned), style: timeStyle),
                     Text(occ.medName, style: t.titleMedium),
-                    Text(formatQuantity(occ.reminder.quantity, occ.reminder.unit), style: t.bodyLarge),
+                    Text(formatDose(occ.reminder.quantity, occ.reminder.unit, occ.reminder.site), style: t.bodyLarge),
                     if (notes.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),

@@ -484,5 +484,6 @@ int iconForUnit(String unit) => switch (normalizeText(unit)) {
       'injection' => 3,
       'bouffee' || 'inhalation' => 4,
       'patch' || 'application' => 5,
+      'pulverisation' || 'spray' => 4,
       _ => 0,
     };

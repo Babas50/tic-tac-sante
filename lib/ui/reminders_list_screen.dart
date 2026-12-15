@@ -62,7 +62,9 @@ class RemindersListScreen extends StatelessWidget {
                                     style: TextStyle(
                                         fontSize: 22, fontWeight: FontWeight.w700, color: brand)),
                                 Text(med?.name ?? 'Médicament supprimé', style: t.titleLarge),
-                                Text('${formatQuantity(r.quantity, r.unit)} · $when', style: t.bodyLarge),
+                                Text('${formatDose(r.quantity, r.unit, r.site)} · $when', style: t.bodyLarge),
+                                if (endLabel(r, DateTime.now()) case final end?)
+                                  Text(end, style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w700)),
                                 if (!r.active)
                                   const Padding(
                                     padding: EdgeInsets.only(top: 6),

@@ -118,6 +118,7 @@ class _IntakeScreenState extends State<IntakeScreen> {
           medName: e.medName,
           quantity: quantity,
           unit: unit,
+          site: e.site,
           date: e.date,
           planned: e.planned,
           status: HistoryStatus.oublie,

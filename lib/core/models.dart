@@ -73,6 +73,15 @@ class Reminder {
   /// Jours de la semaine (1 = lundi ... 7 = dimanche).
   List<int> weekdays;
 
+  /// Dernier jour du traitement (AAAA-MM-JJ, inclus), ou null si le
+  /// traitement n'a pas de fin prévue. Rappels récurrents uniquement.
+  String? endDate;
+
+  /// Endroit où appliquer la quantité, qui s'entend alors par endroit
+  /// (« 2 gouttes dans chaque œil ») : voir [sites] dans logic.dart.
+  /// Vide : sans objet (comprimé, sirop...).
+  String site;
+
   Reminder({
     required this.id,
     required this.medId,
@@ -89,6 +98,8 @@ class Reminder {
     this.intervalDays = 1,
     this.startDate,
     List<int>? weekdays,
+    this.endDate,
+    this.site = '',
   }) : weekdays = weekdays ?? [];
 
   Map<String, dynamic> toJson() => {
@@ -96,6 +107,8 @@ class Reminder {
         'intervalDays': intervalDays,
         'startDate': startDate,
         'weekdays': weekdays,
+        'endDate': endDate,
+        'site': site,
         'id': id,
         'medId': medId,
         'type': type.name,
@@ -126,6 +139,8 @@ class Reminder {
         intervalDays: ((j['intervalDays'] ?? 1) as int).clamp(1, 365),
         startDate: j['startDate'] as String?,
         weekdays: ((j['weekdays'] ?? []) as List).map((e) => e as int).toList(),
+        endDate: j['endDate'] as String?,
+        site: (j['site'] ?? '') as String,
       );
 }
 
@@ -142,6 +157,9 @@ class HistoryEntry {
   final String medName;
   final double quantity;
   final String unit;
+
+  /// Endroit d'application (voir [Reminder.site]).
+  final String site;
 
   /// Jour de l'occurrence (AAAA-MM-JJ).
   final String date;
@@ -162,6 +180,7 @@ class HistoryEntry {
     required this.medName,
     required this.quantity,
     required this.unit,
+    this.site = '',
     required this.date,
     required this.planned,
     this.actual,
@@ -192,6 +211,7 @@ class HistoryEntry {
         medName: medName ?? this.medName,
         quantity: quantity ?? this.quantity,
         unit: unit ?? this.unit,
+        site: site,
         date: date ?? this.date,
         planned: planned ?? this.planned,
         actual: actual ?? this.actual,
@@ -207,6 +227,7 @@ class HistoryEntry {
         'medName': medName,
         'quantity': quantity,
         'unit': unit,
+        'site': site,
         'date': date,
         'planned': planned.toIso8601String(),
         'actual': actual?.toIso8601String(),
@@ -222,6 +243,7 @@ class HistoryEntry {
         medName: (j['medName'] ?? '') as String,
         quantity: ((j['quantity'] ?? 1) as num).toDouble(),
         unit: (j['unit'] ?? '') as String,
+        site: (j['site'] ?? '') as String,
         date: j['date'] as String,
         planned: DateTime.parse(j['planned'] as String),
         actual: j['actual'] == null ? null : DateTime.parse(j['actual'] as String),

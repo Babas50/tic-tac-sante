@@ -109,8 +109,10 @@ class _MedEditScreenState extends State<MedEditScreen> {
                           Text(hmOf(r.hour, r.minute),
                               style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: brand)),
                           Text(
-                              '${formatQuantity(r.quantity, r.unit)} · ${r.type == ReminderType.daily ? frequencyLabel(r) : 'Le ${DateFormat('d MMMM yyyy', 'fr_FR').format(parseDateKey(r.date!))}'}',
+                              '${formatDose(r.quantity, r.unit, r.site)} · ${r.type == ReminderType.daily ? frequencyLabel(r) : 'Le ${DateFormat('d MMMM yyyy', 'fr_FR').format(parseDateKey(r.date!))}'}',
                               style: t.bodyLarge),
+                          if (endLabel(r, DateTime.now()) case final end?)
+                            Text(end, style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w700)),
                           if (!r.active)
                             const Padding(padding: EdgeInsets.only(top: 4), child: Tag('En pause', color: ink)),
                         ],
