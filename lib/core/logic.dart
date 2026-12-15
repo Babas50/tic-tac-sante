@@ -242,6 +242,26 @@ List<Occurrence> occurrencesOn(AppData data, DateTime day) {
   return list;
 }
 
+/// Prises du jour dont l'heure était déjà passée quand le rappel a été créé
+/// (traitement ajouté à 10 h avec une prise à 8 h). Elles ne font pas partie
+/// des prises du jour, ne sont jamais marquées oubliées, mais la personne
+/// peut indiquer qu'elle les a déjà prises (`AppStore.markTakenBeforeCreation`) :
+/// elles deviennent alors des prises normales.
+List<Occurrence> skippedAtCreation(AppData data, DateTime now) {
+  final dk = dateKey(now);
+  final list = <Occurrence>[];
+  for (final r in data.reminders) {
+    if (!r.active || r.type != ReminderType.daily) continue;
+    if (dateKey(r.createdAt) != dk) continue;
+    if (!repeatsOn(r, dayOnly(now)) || endedBefore(r, dayOnly(now))) continue;
+    final planned = plannedFor(r, dk);
+    if (!planned.isBefore(r.createdAt.subtract(const Duration(minutes: 1)))) continue;
+    list.add(Occurrence(r, data.med(r.medId), dk, planned));
+  }
+  list.sort((a, b) => a.planned.compareTo(b.planned));
+  return list;
+}
+
 Map<String, List<HistoryEntry>> indexHistory(List<HistoryEntry> history) {
   final map = <String, List<HistoryEntry>>{};
   for (final h in history) {

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rappel_medicaments/core/logic.dart';
 import 'package:rappel_medicaments/core/models.dart';
+import 'package:rappel_medicaments/core/store.dart';
 
 import 'sample.dart';
 
@@ -55,6 +56,52 @@ void main() {
     data.reminders.first.createdAt = DateTime(2026, 11, 22, 9, 0); // 8 h déjà passée
     expect(occurrencesOn(data, now).any((o) => o.reminder.id == 'r1'), isFalse);
     expect(occurrencesOn(data, now.add(const Duration(days: 1))).any((o) => o.reminder.id == 'r1'), isTrue);
+  });
+
+  test('prise passée au moment de l\'ajout : proposée, jamais oubliée', () {
+    final now = DateTime(2026, 11, 22, 10, 0);
+    final data = sampleData(now);
+    data.reminders.first.createdAt = DateTime(2026, 11, 22, 9, 0); // 8 h déjà passée
+    final skipped = skippedAtCreation(data, now);
+    expect(skipped.map((o) => o.reminder.id), ['r1']);
+    expect(hm(skipped.single.planned), '08:00');
+    // Rien à proposer le lendemain, ni pour les rappels créés avant.
+    expect(skippedAtCreation(data, now.add(const Duration(days: 1))), isEmpty);
+    // Jamais marquée oubliée, même tard le soir.
+    final late = DateTime(2026, 11, 22, 23, 0);
+    final missed = sweepMissed(data, [], late, days: 0, newId: _id);
+    expect(missed.any((h) => h.reminderId == 'r1'), isFalse);
+  });
+
+  test('prise passée au moment de l\'ajout : pas proposée hors des jours prévus', () {
+    final now = DateTime(2026, 11, 22, 10, 0); // dimanche
+    final data = sampleData(now);
+    final r = data.reminders.first
+      ..createdAt = DateTime(2026, 11, 22, 9, 0)
+      ..repeat = Recurrence.weekdays
+      ..weekdays = [1, 3];
+    expect(skippedAtCreation(data, now), isEmpty);
+    r.weekdays = [7];
+    expect(skippedAtCreation(data, now).length, 1);
+    r.active = false;
+    expect(skippedAtCreation(data, now), isEmpty);
+  });
+
+  test('« Je l\'ai déjà pris » : la prise compte dans la journée', () async {
+    final real = DateTime.now();
+    final now = DateTime(real.year, real.month, real.day, 10, 0);
+    final data = sampleData(now);
+    data.reminders.first.createdAt = DateTime(now.year, now.month, now.day, 9, 30);
+    final store = AppStore.memory(data, []);
+    final o = skippedAtCreation(data, now).single;
+    await store.markTakenBeforeCreation(o);
+    expect(skippedAtCreation(data, now), isEmpty);
+    final occ = occurrencesOn(data, now).firstWhere((x) => x.reminder.id == 'r1');
+    final st = stateOf(occ, indexHistory(store.history), now);
+    expect(st.status, OccStatus.taken);
+    expect(st.takenAt, occ.planned);
+    // Le rappel continue les jours suivants.
+    expect(occurrencesOn(data, now.add(const Duration(days: 1))).any((x) => x.reminder.id == 'r1'), isTrue);
   });
 
   test('statuts : à venir, à prendre, reporté, pris, oublié', () {

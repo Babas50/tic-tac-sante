@@ -263,6 +263,24 @@ void main() {
     expect(store.history.where((h) => h.status == HistoryStatus.pris).length, before + 1);
   });
 
+  testWidgets('traitement ajouté ce matin : « Je l\'ai déjà pris » pour 8 h', (tester) async {
+    tester.view.physicalSize = const Size(411 * 2, 6000 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final store = makeStore(now);
+    store.history.clear();
+    final ten = DateTime(now.year, now.month, now.day, 10, 0);
+    store.data.reminders.first.createdAt = ten.subtract(const Duration(minutes: 5));
+    await tester.pumpWidget(wrap(Scaffold(body: TodayScreen(store: store, clock: () => ten)), 1.0));
+    expect(find.textContaining('ne compte pas comme oubliée'), findsOneWidget);
+    expect(find.text('0 prise sur 4'), findsOneWidget);
+    await tester.tap(find.text('Je l\'ai déjà pris'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ne compte pas comme oubliée'), findsNothing);
+    expect(find.text('1 prise sur 5'), findsOneWidget);
+    expect(find.textContaining('Pris à 08:00'), findsOneWidget);
+  });
+
   testWidgets('les boutons font au moins 52 px de haut', (tester) async {
     tester.view.physicalSize = const Size(411 * 2, 6000 * 2);
     tester.view.devicePixelRatio = 2;
