@@ -187,6 +187,85 @@ void main() {
     expect(r.endDate, dateKey(today.add(const Duration(days: 9))));
   });
 
+  testWidgets('nouveau rappel : plusieurs heures par jour', (tester) async {
+    tester.view.physicalSize = const Size(411 * 2, 8000 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final store = makeStore(now);
+    final before = store.data.reminders.length;
+    await tester.pumpWidget(wrap(ReminderEditScreen(store: store, medId: 'm3'), 1.0));
+    await tester.tap(find.text('Matin 8 h'));
+    await tester.pump();
+    await tester.tap(find.text('Soir 19 h'));
+    await tester.pump();
+    expect(find.text('08:00'), findsOneWidget);
+    expect(find.text('19:00'), findsOneWidget);
+    await tester.tap(find.text('Enregistrer le rappel'));
+    await tester.pumpAndSettle();
+    expect(store.data.reminders.length, before + 2);
+  });
+
+  testWidgets('modifier un rappel : ajouter des heures sans perdre la sienne', (tester) async {
+    tester.view.physicalSize = const Size(411 * 2, 8000 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final store = makeStore(now);
+    final r0 = store.data.reminder('r2')!; // gélule à 12 h 30
+    await tester.pumpWidget(wrap(ReminderEditScreen(store: store, reminder: r0), 1.0));
+    await tester.tap(find.text('Matin 8 h'));
+    await tester.pump();
+    await tester.tap(find.text('Soir 19 h'));
+    await tester.pump();
+    for (final h in ['08:00', '12:30', '19:00']) {
+      expect(find.text(h), findsOneWidget);
+    }
+    await tester.tap(find.text('Enregistrer le rappel'));
+    await tester.pumpAndSettle();
+    final daily = store.data.reminders
+        .where((r) => r.medId == 'm2' && r.type == ReminderType.daily)
+        .toList();
+    expect(daily.map((r) => r.hour * 60 + r.minute).toSet(), {8 * 60, 12 * 60 + 30, 19 * 60});
+    // Le rappel modifié garde son heure, et donc l'historique de ses prises.
+    final kept = store.data.reminder('r2')!;
+    expect((kept.hour, kept.minute), (12, 30));
+  });
+
+  testWidgets('traitement de 10 jours commencé il y a 3 jours', (tester) async {
+    tester.view.physicalSize = const Size(411 * 2, 8000 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final store = makeStore(now);
+    final today = dayOnly(DateTime.now());
+    final begun = today.subtract(const Duration(days: 3));
+    await tester.pumpWidget(wrap(ReminderEditScreen(store: store, medId: 'm3'), 1.0));
+    await tester.tap(find.text('Soir 19 h'));
+    await tester.pump();
+    await tester.tap(find.text('Pendant ... jours'));
+    await tester.pump();
+    await tester.tap(find.text('10 jours'));
+    await tester.pump();
+    await tester.tap(find.text('Le traitement a déjà commencé ?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last,
+        '${two(begun.day)}/${two(begun.month)}/${begun.year}');
+    await tester.tap(find.text('Valider'));
+    await tester.pumpAndSettle();
+    // La durée reste de 10 jours, comptée depuis le vrai premier jour.
+    expect(find.text('10 jours'), findsWidgets);
+    expect(find.text('Aujourd\'hui : jour 4 sur 10'), findsOneWidget);
+    await tester.tap(find.text('Enregistrer le rappel'));
+    await tester.pumpAndSettle();
+    final r = store.data.reminders.firstWhere((r) => r.medId == 'm3' && r.hour == 19);
+    expect(r.treatmentStart, dateKey(begun));
+    expect(r.endDate, dateKey(begun.add(const Duration(days: 9))));
+    // Aucune prise n'est attendue avant la création du rappel.
+    expect(r.createdAt.isAfter(today), isTrue);
+    final again = Reminder.fromJson(r.toJson());
+    expect(again.treatmentStart, dateKey(begun));
+  });
+
   testWidgets('endroit et durée en police x2, écran étroit', (tester) async {
     tester.view.physicalSize = const Size(320 * 2, 9000 * 2);
     tester.view.devicePixelRatio = 2;

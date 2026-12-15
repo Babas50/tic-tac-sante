@@ -77,6 +77,11 @@ class Reminder {
   /// traitement n'a pas de fin prévue. Rappels récurrents uniquement.
   String? endDate;
 
+  /// Premier jour du traitement (AAAA-MM-JJ) s'il a commencé avant la
+  /// création du rappel : sert seulement à compter sa durée. Aucune prise
+  /// n'est attendue ni comptée comme oubliée avant la création du rappel.
+  String? treatmentStart;
+
   /// Endroit où appliquer la quantité, qui s'entend alors par endroit
   /// (« 2 gouttes dans chaque œil ») : voir [sites] dans logic.dart.
   /// Vide : sans objet (comprimé, sirop...).
@@ -99,6 +104,7 @@ class Reminder {
     this.startDate,
     List<int>? weekdays,
     this.endDate,
+    this.treatmentStart,
     this.site = '',
   }) : weekdays = weekdays ?? [];
 
@@ -108,6 +114,7 @@ class Reminder {
         'startDate': startDate,
         'weekdays': weekdays,
         'endDate': endDate,
+        'treatmentStart': treatmentStart,
         'site': site,
         'id': id,
         'medId': medId,
@@ -140,6 +147,7 @@ class Reminder {
         startDate: j['startDate'] as String?,
         weekdays: ((j['weekdays'] ?? []) as List).map((e) => e as int).toList(),
         endDate: j['endDate'] as String?,
+        treatmentStart: j['treatmentStart'] as String?,
         site: (j['site'] ?? '') as String,
       );
 }
