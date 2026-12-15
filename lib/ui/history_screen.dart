@@ -92,7 +92,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             kind: entryKind(h),
             time: hm(h.manual ? (h.actual ?? h.planned) : h.planned),
             title: h.medName,
-            quantity: formatQuantity(h.quantity, h.unit),
+            quantity: formatDose(h.quantity, h.unit, h.site),
             detail: entryLabel(h),
             onTap: () => showEntrySheet(context, widget.store, h),
           ));

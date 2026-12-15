@@ -234,4 +234,59 @@ void main() {
     expect(s.manualList.length, 1);
     expect(h[1].manual, isTrue);
   });
+
+  test('durée de traitement : plus de prise après le dernier jour', () {
+    final now = DateTime(2026, 11, 22, 7, 0);
+    final data = sampleData(now);
+    final r = data.reminders.first..endDate = '2026-11-23';
+    bool on(DateTime d) => occurrencesOn(data, d).any((o) => o.reminder.id == r.id);
+    expect(on(DateTime(2026, 11, 22)), isTrue);
+    expect(on(DateTime(2026, 11, 23)), isTrue);
+    expect(on(DateTime(2026, 11, 24)), isFalse);
+    expect(endLabel(r, now), 'Jusqu\'au 23/11/2026 inclus');
+    expect(endLabel(r, DateTime(2026, 11, 23, 9)), 'Dernier jour aujourd\'hui');
+    expect(endLabel(r, DateTime(2026, 11, 24)), 'Terminé le 23/11/2026');
+    expect(endLabel(data.reminders[1], now), isNull);
+    expect(treatmentDays(DateTime(2026, 11, 22), DateTime(2026, 11, 28)), 7);
+    // Pas de notification au-delà du dernier jour ; le dernier jour est annoncé.
+    final plan = plannedNotifications(data, [], now);
+    expect(plan.any((p) => p.id == mainNotifId(1, '2026-11-23')), isTrue);
+    expect(plan.any((p) => p.id == mainNotifId(1, '2026-11-24')), isFalse);
+    expect(plan.firstWhere((p) => p.id == mainNotifId(1, '2026-11-23')).body,
+        contains('Dernier jour du traitement'));
+    // Pas d'oubli inventé après la fin.
+    final missed = sweepMissed(data, [], DateTime(2026, 11, 26, 23), days: 4, newId: _id)
+        .where((e) => e.reminderId == r.id)
+        .map((e) => e.date);
+    expect(missed, ['2026-11-22', '2026-11-23']);
+  });
+
+  test('quantité par endroit (narines, yeux, oreilles)', () {
+    expect(formatDose(2, 'pulvérisation', 'nez'), '2 pulvérisations dans chaque narine');
+    expect(formatDose(1, 'goutte', 'yeux-g'), '1 goutte dans l\'œil gauche');
+    expect(formatDose(3, 'goutte', 'oreilles-d'), '3 gouttes dans l\'oreille droite');
+    expect(formatDose(1, 'comprimé'), '1 comprimé');
+    expect(formatDose(1, 'goutte', 'inconnu'), '1 goutte');
+    expect(siteZone('yeux-d'), 'yeux');
+    expect(siteSide('yeux-d'), 'd');
+    expect(siteSide('nez'), '');
+    final r = Reminder.fromJson((sampleData(DateTime(2026, 11, 22)).reminders[3]
+          ..site = 'yeux'
+          ..endDate = '2026-12-01')
+        .toJson());
+    expect(r.site, 'yeux');
+    expect(r.endDate, '2026-12-01');
+    final now = DateTime(2026, 11, 22, 20, 0);
+    final data = sampleData(now)..reminders[3].site = 'yeux';
+    final o = occurrencesOn(data, now).firstWhere((o) => o.reminder.id == 'r4');
+    expect(notifBody(o), startsWith('Prendre 2 gouttes dans chaque œil'));
+    // L'oubli enregistré garde l'endroit, même après correction.
+    final missed = sweepMissed(data, [], DateTime(2026, 11, 23, 3), days: 0, newId: _id);
+    expect(missed, isEmpty);
+    final late = sweepMissed(data, [], DateTime(2026, 11, 23, 2), days: 1, newId: _id)
+        .firstWhere((e) => e.reminderId == 'r4');
+    final h = HistoryEntry.fromJson(late.copyWith(quantity: 3).toJson());
+    expect(h.site, 'yeux');
+    expect(formatDose(h.quantity, h.unit, h.site), '3 gouttes dans chaque œil');
+  });
 }

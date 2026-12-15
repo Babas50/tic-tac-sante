@@ -591,7 +591,7 @@ class UnitPicker extends StatefulWidget {
   final ValueChanged<String> onChanged;
   const UnitPicker({super.key, required this.unit, required this.all, required this.onChanged});
 
-  static const common = ['comprimé', 'gélule', 'sachet', 'goutte', 'ml'];
+  static const common = ['comprimé', 'gélule', 'sachet', 'goutte', 'pulvérisation', 'ml'];
 
   @override
   State<UnitPicker> createState() => _UnitPickerState();

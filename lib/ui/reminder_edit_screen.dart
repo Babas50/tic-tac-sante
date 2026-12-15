@@ -32,8 +32,22 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
   int customDays = 4;
   DateTime startDate = dayOnly(DateTime.now());
   final Set<int> weekdays = {};
+  String site = '';
+  bool limited = false;
+  DateTime endDate = dayOnly(DateTime.now()).add(const Duration(days: 6));
 
   bool get editing => widget.reminder != null;
+
+  /// Premier jour du traitement, pour compter sa durée.
+  DateTime get firstDay {
+    if (freq == _Freq.every2 || freq == _Freq.every3 || freq == _Freq.everyN) return startDate;
+    final r = widget.reminder;
+    return r != null && r.type == ReminderType.daily ? dayOnly(r.createdAt) : dayOnly(DateTime.now());
+  }
+
+  int get days => treatmentDays(firstDay, endDate);
+
+  void _setDays(int n) => setState(() => endDate = firstDay.add(Duration(days: n.clamp(1, 365) - 1)));
 
   @override
   void initState() {
@@ -49,6 +63,11 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
       active = r.active;
       if (r.startDate != null) startDate = parseDateKey(r.startDate!);
       weekdays.addAll(r.weekdays);
+      site = r.site;
+      if (r.endDate != null) {
+        limited = true;
+        endDate = parseDateKey(r.endDate!);
+      }
       if (r.type == ReminderType.once) {
         freq = _Freq.once;
       } else if (r.repeat == Recurrence.weekdays) {
@@ -100,7 +119,27 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
       cancelText: 'Annuler',
       confirmText: 'Valider',
     );
-    if (d != null) setState(() => startDate = d);
+    if (d == null) return;
+    // Garde la même durée de traitement si le premier jour change.
+    final n = days;
+    setState(() {
+      startDate = d;
+      endDate = firstDay.add(Duration(days: n - 1));
+    });
+  }
+
+  Future<void> _pickEnd() async {
+    final first = firstDay;
+    final d = await showDatePicker(
+      context: context,
+      initialDate: endDate.isBefore(first) ? first : endDate,
+      firstDate: first,
+      lastDate: first.add(const Duration(days: 730)),
+      helpText: 'Dernier jour du traitement',
+      cancelText: 'Annuler',
+      confirmText: 'Valider',
+    );
+    if (d != null) setState(() => endDate = d);
   }
 
   Future<void> _pickDate() async {
@@ -136,6 +175,10 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
       showMessage(context, 'Choisissez au moins un jour de la semaine.');
       return;
     }
+    if (freq != _Freq.once && limited && endDate.isBefore(firstDay)) {
+      showMessage(context, 'Le dernier jour doit être après le premier jour de prise.');
+      return;
+    }
     final store = widget.store;
     type = freq == _Freq.once ? ReminderType.once : ReminderType.daily;
     final interval = switch (freq) {
@@ -163,13 +206,126 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
         intervalDays: interval,
         startDate: interval > 1 ? dateKey(startDate) : null,
         weekdays: freq == _Freq.weekdays ? (weekdays.toList()..sort()) : [],
+        endDate: freq != _Freq.once && limited ? dateKey(endDate) : null,
+        site: siteUnits.contains(unit) ? site : '',
       );
       await store.saveReminder(r);
     }
     if (!mounted) return;
-    showMessage(context,
-        times.length > 1 ? '${times.length} rappels enregistrés.' : 'Rappel enregistré.');
+    final ended = freq != _Freq.once && limited && endDate.isBefore(dayOnly(DateTime.now()));
+    showMessage(
+        context,
+        ended
+            ? 'Rappel enregistré. Le dernier jour est passé : il ne sonnera plus.'
+            : times.length > 1
+                ? '${times.length} rappels enregistrés.'
+                : 'Rappel enregistré.');
     Navigator.pop(context);
+  }
+
+  /// Choix de l'endroit : la quantité s'entend par endroit.
+  List<Widget> _siteSection(TextTheme t) {
+    final zone = siteZone(site);
+    final side = siteSide(site);
+    final (each, left, right) = switch (zone) {
+      'nez' => ('Chaque narine', 'Narine gauche', 'Narine droite'),
+      'yeux' => ('Chaque œil', 'Œil gauche', 'Œil droit'),
+      _ => ('Chaque oreille', 'Oreille gauche', 'Oreille droite'),
+    };
+    return [
+      const FieldLabel('5. À quel endroit ?',
+          help: 'La quantité choisie s\'entend par endroit : 2 gouttes dans chaque œil.'),
+      _Grid(children: [
+        _Toggle(
+          label: 'Non précisé',
+          icon: Icons.remove_rounded,
+          selected: zone.isEmpty,
+          onTap: () => setState(() => site = ''),
+        ),
+        for (final (key, label) in siteZones)
+          _Toggle(
+            label: label,
+            icon: Icons.place_outlined,
+            selected: zone == key,
+            onTap: () => setState(() => site = key),
+          ),
+      ]),
+      if (zone.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Text('De quel côté ?', style: t.bodyLarge),
+        const SizedBox(height: 6),
+        _Grid(children: [
+          for (final (s, label) in [('', each), ('g', left), ('d', right)])
+            _Toggle(
+              label: label,
+              icon: Icons.circle_outlined,
+              selected: side == s,
+              onTap: () => setState(() => site = s.isEmpty ? zone : '$zone-$s'),
+            ),
+        ]),
+        const SizedBox(height: 12),
+        Text(formatDose(quantity, unit, site),
+            style: t.titleMedium?.copyWith(color: brand)),
+      ],
+    ];
+  }
+
+  /// Durée du traitement : sans fin, ou un nombre de jours.
+  List<Widget> _durationSection(TextTheme t) {
+    final n = siteUnits.contains(unit) ? 6 : 5;
+    final fmt = DateFormat('EEEE d MMMM yyyy', 'fr_FR');
+    return [
+      FieldLabel('$n. Pendant combien de temps ?'),
+      _Grid(children: [
+        _Toggle(
+          label: 'Sans date de fin',
+          icon: Icons.all_inclusive_rounded,
+          selected: !limited,
+          onTap: () => setState(() => limited = false),
+        ),
+        _Toggle(
+          label: 'Pendant ... jours',
+          icon: Icons.date_range_rounded,
+          selected: limited,
+          onTap: () => setState(() {
+            if (!limited && endDate.isBefore(firstDay)) {
+              endDate = firstDay.add(const Duration(days: 6));
+            }
+            limited = true;
+          }),
+        ),
+      ]),
+      if (limited) ...[
+        const SizedBox(height: 12),
+        _Stepper(
+          text: days == 1 ? '1 jour' : '$days jours',
+          onMinus: days > 1 ? () => _setDays(days - 1) : null,
+          onPlus: days < 365 ? () => _setDays(days + 1) : null,
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final d in const [5, 7, 10, 14, 30])
+              ChoiceChip(
+                label: Text('$d jours', style: const TextStyle(fontSize: 18)),
+                padding: const EdgeInsets.all(8),
+                selected: days == d,
+                onSelected: (_) => _setDays(d),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text('Du ${fmt.format(firstDay)}', style: t.bodyLarge),
+        Text('au ${fmt.format(endDate)} inclus', style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        BigButton('Choisir le dernier jour',
+            icon: Icons.calendar_month_rounded,
+            kind: BigButtonKind.outline,
+            onPressed: _pickEnd),
+      ],
+    ];
   }
 
   /// Un cycle « 1 jour sur N » qui démarre dans le passé doit pouvoir
@@ -348,11 +504,14 @@ class _ReminderEditScreenState extends State<ReminderEditScreen> {
                         all: units,
                         onChanged: (u) => setState(() {
                           unit = u;
+                          if (!siteUnits.contains(u)) site = '';
                           final step = quantityStep(u);
                           quantity = (quantity / step).round() * step;
                           if (quantity < step) quantity = step;
                         }),
                       ),
+                      if (siteUnits.contains(unit)) ..._siteSection(t),
+                      if (freq != _Freq.once) ..._durationSection(t),
                       if (editing) ...[
                         const SizedBox(height: 14),
                         SwitchListTile(

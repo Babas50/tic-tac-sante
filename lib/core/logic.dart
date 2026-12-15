@@ -49,6 +49,7 @@ const units = <String>[
   'injection',
   'patch',
   'application',
+  'pulvérisation',
 ];
 
 /// Pas du bouton +/- selon l'unité.
@@ -77,6 +78,49 @@ String unitLabel(String unit, double q) {
 
 String formatQuantity(double q, String unit) =>
     '${formatNumber(q)} ${unitLabel(unit, q)}';
+
+// ---------------------------------------------------------------------------
+// Endroit d'application (narines, yeux, oreilles)
+// ---------------------------------------------------------------------------
+
+/// Zones proposées : clé et libellé du bouton. La clé seule veut dire « des
+/// deux côtés » ; suivie de « -g » ou « -d », un seul côté.
+const siteZones = <(String, String)>[
+  ('nez', 'Nez'),
+  ('yeux', 'Yeux'),
+  ('oreilles', 'Oreilles'),
+];
+
+const _sitePhrases = <String, String>{
+  'nez': 'dans chaque narine',
+  'nez-g': 'dans la narine gauche',
+  'nez-d': 'dans la narine droite',
+  'yeux': 'dans chaque œil',
+  'yeux-g': 'dans l\'œil gauche',
+  'yeux-d': 'dans l\'œil droit',
+  'oreilles': 'dans chaque oreille',
+  'oreilles-g': 'dans l\'oreille gauche',
+  'oreilles-d': 'dans l\'oreille droite',
+};
+
+/// Unités pour lesquelles on propose de choisir l'endroit.
+const siteUnits = {'goutte', 'pulvérisation', 'dose', 'application'};
+
+/// « dans chaque narine », « dans l'œil gauche »... ou vide.
+String sitePhrase(String site) => _sitePhrases[site] ?? '';
+
+/// Zone d'un endroit (« nez-g » → « nez »), vide si aucun.
+String siteZone(String site) => _sitePhrases.containsKey(site) ? site.split('-').first : '';
+
+/// Côté : '' (les deux), 'g' ou 'd'.
+String siteSide(String site) => site.contains('-') ? site.split('-').last : '';
+
+/// Quantité avec son endroit : « 2 pulvérisations dans chaque narine ».
+String formatDose(double q, String unit, [String site = '']) {
+  final where = sitePhrase(site);
+  final base = formatQuantity(q, unit);
+  return where.isEmpty ? base : '$base $where';
+}
 
 // ---------------------------------------------------------------------------
 // Moments de la journée
@@ -142,6 +186,29 @@ String frequencyLabel(Reminder r) {
   return '1 jour sur ${r.intervalDays}';
 }
 
+/// Le traitement est-il terminé avant ce jour ?
+bool endedBefore(Reminder r, DateTime day) =>
+    r.type == ReminderType.daily &&
+    r.endDate != null &&
+    dateKey(day).compareTo(r.endDate!) > 0;
+
+String _dmy(DateTime d) => '${two(d.day)}/${two(d.month)}/${d.year}';
+
+/// « Jusqu'au 22/12/2026 inclus », « Dernier jour aujourd'hui »,
+/// « Terminé le 22/12/2026 », ou null pour un traitement sans fin.
+String? endLabel(Reminder r, DateTime now) {
+  final end = r.endDate;
+  if (r.type != ReminderType.daily || end == null) return null;
+  final today = dateKey(now);
+  final c = today.compareTo(end);
+  if (c > 0) return 'Terminé le ${_dmy(parseDateKey(end))}';
+  if (c == 0) return 'Dernier jour aujourd\'hui';
+  return 'Jusqu\'au ${_dmy(parseDateKey(end))} inclus';
+}
+
+/// Nombre de jours du traitement, du premier au dernier jour inclus.
+int treatmentDays(DateTime first, DateTime last) => epochDay(last) - epochDay(first) + 1;
+
 DateTime plannedFor(Reminder r, String date) {
   final d = parseDateKey(date);
   return DateTime(d.year, d.month, d.day, r.hour, r.minute);
@@ -160,6 +227,7 @@ Occurrence? occurrenceOn(AppData data, Reminder r, DateTime day) {
       return null;
     }
     if (!repeatsOn(r, day)) return null;
+    if (endedBefore(r, day)) return null;
   }
   return Occurrence(r, data.med(r.medId), dk, plannedFor(r, dk));
 }
@@ -252,6 +320,7 @@ List<HistoryEntry> sweepMissed(
           medName: o.medName,
           quantity: o.reminder.quantity,
           unit: o.reminder.unit,
+          site: o.reminder.site,
           date: o.date,
           planned: o.planned,
           status: HistoryStatus.oublie,
@@ -309,8 +378,9 @@ String notifTitle(Occurrence o) => 'Il est l\'heure : ${o.medName}';
 
 String notifBody(Occurrence o) {
   final b = StringBuffer(
-      'Prendre ${formatQuantity(o.reminder.quantity, o.reminder.unit)}'
+      'Prendre ${formatDose(o.reminder.quantity, o.reminder.unit, o.reminder.site)}'
       ' (prévu à ${hm(o.planned)})');
+  if (o.reminder.endDate == o.date) b.write('. Dernier jour du traitement');
   final notes = o.med?.notes.trim() ?? '';
   if (notes.isNotEmpty) b.write('. $notes');
   return b.toString();
@@ -325,7 +395,7 @@ List<PlannedNotification> plannedNotifications(
   var hasDaily = false;
   for (final r in data.reminders) {
     if (!r.active) continue;
-    if (r.type == ReminderType.daily) hasDaily = true;
+    if (r.type == ReminderType.daily && !endedBefore(r, today)) hasDaily = true;
     // On regarde aussi la veille (prise décalée après minuit).
     for (var i = -1; i < w; i++) {
       final day = today.add(Duration(days: i));

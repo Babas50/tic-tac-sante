@@ -240,6 +240,7 @@ class AppStore extends ChangeNotifier {
         medName: o.medName,
         quantity: o.reminder.quantity,
         unit: o.reminder.unit,
+        site: o.reminder.site,
         date: o.date,
         planned: o.planned,
         actual: actual,

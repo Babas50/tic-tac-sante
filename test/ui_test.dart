@@ -159,6 +159,49 @@ void main() {
     expect(r.startDate, isNotNull);
   });
 
+  testWidgets('collyre : 1 goutte dans l\'œil gauche pendant 10 jours', (tester) async {
+    tester.view.physicalSize = const Size(411 * 2, 8000 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final store = makeStore(now);
+    await tester.pumpWidget(wrap(ReminderEditScreen(store: store, medId: 'm3'), 1.0));
+    await tester.tap(find.text('Soir 19 h'));
+    await tester.pump();
+    await tester.tap(find.text('goutte'));
+    await tester.pump();
+    await tester.tap(find.text('Yeux'));
+    await tester.pump();
+    await tester.tap(find.text('Œil gauche'));
+    await tester.pump();
+    expect(find.text('1 goutte dans l\'œil gauche'), findsOneWidget);
+    await tester.tap(find.text('Pendant ... jours'));
+    await tester.pump();
+    await tester.tap(find.text('10 jours'));
+    await tester.pump();
+    await tester.tap(find.text('Enregistrer le rappel'));
+    await tester.pumpAndSettle();
+    final r = store.data.reminders.firstWhere((r) => r.medId == 'm3' && r.hour == 19);
+    expect(r.unit, 'goutte');
+    expect(r.site, 'yeux-g');
+    final today = dayOnly(DateTime.now());
+    expect(r.endDate, dateKey(today.add(const Duration(days: 9))));
+  });
+
+  testWidgets('endroit et durée en police x2, écran étroit', (tester) async {
+    tester.view.physicalSize = const Size(320 * 2, 9000 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(wrap(ReminderEditScreen(store: makeStore(now), medId: 'm3'), 2.0));
+    await tester.tap(find.text('pulvérisation'));
+    await tester.pump();
+    await tester.tap(find.text('Nez'));
+    await tester.pump();
+    await tester.tap(find.text('Pendant ... jours'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chaque narine'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('enregistrer une prise ponctuelle', (tester) async {
     tester.view.physicalSize = const Size(411 * 2, 8000 * 2);
     tester.view.devicePixelRatio = 2;

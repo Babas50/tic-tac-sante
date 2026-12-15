@@ -55,6 +55,8 @@ Future<Uint8List> buildDoctorPdf({
   final toK = dateKey(to);
   final byMed = <String, List<Reminder>>{};
   for (final r in data.reminders.where((r) => r.active)) {
+    // Traitement terminé avant la période du rapport.
+    if (endedBefore(r, from)) continue;
     if (r.type == ReminderType.once &&
         (r.date == null || r.date!.compareTo(fromK) < 0 || r.date!.compareTo(toK) > 0)) {
       continue;
@@ -68,11 +70,12 @@ Future<Uint8List> buildDoctorPdf({
     // Regroupe les rappels récurrents par fréquence.
     final byFreq = <String, List<String>>{};
     for (final r in rs.where((r) => r.type == ReminderType.daily)) {
-      byFreq.putIfAbsent(frequencyLabel(r), () => []).add(
-          '${formatQuantity(r.quantity, r.unit)} à ${hmOf(r.hour, r.minute)}');
+      final end = r.endDate == null ? '' : ' jusqu\'au ${_d(parseDateKey(r.endDate!))}';
+      byFreq.putIfAbsent('${frequencyLabel(r)}$end', () => []).add(
+          '${formatDose(r.quantity, r.unit, r.site)} à ${hmOf(r.hour, r.minute)}');
     }
     final once = rs.where((r) => r.type == ReminderType.once).map((r) =>
-        '${formatQuantity(r.quantity, r.unit)} le ${_d(parseDateKey(r.date!))} à ${hmOf(r.hour, r.minute)}');
+        '${formatDose(r.quantity, r.unit, r.site)} le ${_d(parseDateKey(r.date!))} à ${hmOf(r.hour, r.minute)}');
     final poso = [
       for (final f in byFreq.entries) '${f.key} : ${f.value.join(', ')}',
       if (once.isNotEmpty) 'Une fois : ${once.join(', ')}',
@@ -95,7 +98,7 @@ Future<Uint8List> buildDoctorPdf({
       [
         _dt(e.planned),
         e.medName,
-        formatQuantity(e.quantity, e.unit),
+        formatDose(e.quantity, e.unit, e.site),
         e.status == HistoryStatus.oublie ? 'Oubliée' : 'Prise en décalé',
         e.actual == null ? '' : DateFormat('HH:mm').format(e.actual!),
       ],
@@ -194,7 +197,7 @@ Future<Uint8List> buildDoctorPdf({
         pw.SizedBox(height: 4),
         table(['Date et heure', 'Médicament', 'Quantité'], [
           for (final e in stats.manualList.take(_maxManualRows))
-            [_dt(e.actual ?? e.planned), e.medName, formatQuantity(e.quantity, e.unit)],
+            [_dt(e.actual ?? e.planned), e.medName, formatDose(e.quantity, e.unit, e.site)],
         ], widths: {1: const pw.FlexColumnWidth(3)}),
         if (stats.manualList.length > _maxManualRows)
           pw.Padding(
