@@ -256,6 +256,16 @@ class AppStore extends ChangeNotifier {
     await _afterOccurrenceChange(o);
   }
 
+  /// Prise faite avant la création du rappel (voir [skippedAtCreation]) :
+  /// le rappel démarre alors à cette heure-là, pour que la prise compte dans
+  /// la journée et l'historique. Elle est notée à l'heure prévue, sauf [at].
+  Future<void> markTakenBeforeCreation(Occurrence o, {DateTime? at}) async {
+    final r = o.reminder;
+    if (o.planned.isBefore(r.createdAt)) r.createdAt = o.planned;
+    await _saveData();
+    await markTaken(o, at: at ?? o.planned);
+  }
+
   Future<void> snooze(Occurrence o, Duration d) async {
     final now = DateTime.now();
     history.add(_entry(o, HistoryStatus.decale, actual: now, until: now.add(d)));

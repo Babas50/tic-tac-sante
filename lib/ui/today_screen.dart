@@ -27,10 +27,13 @@ class TodayScreen extends StatelessWidget {
         final states = {for (final o in occs) o.key: stateOf(o, idx, now)};
         final done = states.values.where((s) => s.status == OccStatus.taken).length;
         final manual = store.history.where((h) => h.manual && h.date == dateKey(now)).toList();
+        // Heures déjà passées quand le traitement a été ajouté aujourd'hui.
+        final skipped = skippedAtCreation(store.data, now);
 
         // Prises prévues et prises en plus, mêlées dans l'ordre de l'heure.
         final items = <(DateTime, Widget)>[
           for (final o in occs) (o.planned, _occurrenceTile(context, o, states[o.key]!)),
+          for (final o in skipped) (o.planned, BeforeCreationCard(store: store, occ: o)),
           for (final h in manual)
             (
               h.actual ?? h.planned,
@@ -277,6 +280,63 @@ class _MomentTitle extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Prise dont l'heure était passée quand le traitement a été ajouté
+/// aujourd'hui. Elle ne compte pas (ni prise ni oubliée), sauf si la personne
+/// indique l'avoir déjà prise.
+class BeforeCreationCard extends StatelessWidget {
+  final AppStore store;
+  final Occurrence occ;
+  const BeforeCreationCard({super.key, required this.store, required this.occ});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final big = MediaQuery.textScalerOf(context).scale(10) / 10 > 1.3;
+    const timeStyle = TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: muted);
+    return SoftCard(
+      color: surfaceAlt,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!big) SizedBox(width: 66, child: Text(hm(occ.planned), style: timeStyle)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (big) Text(hm(occ.planned), style: timeStyle),
+                    Text(occ.medName, style: t.titleMedium),
+                    Text(formatDose(occ.reminder.quantity, occ.reminder.unit, occ.reminder.site),
+                        style: t.bodyLarge),
+                    const SizedBox(height: 4),
+                    Text('Rappel ajouté après cette heure : cette prise ne compte pas comme oubliée.',
+                        style: t.bodySmall),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          BigButton('Je l\'ai déjà pris',
+              icon: Icons.check_rounded,
+              kind: BigButtonKind.outline,
+              onPressed: () => _take(context)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _take(BuildContext context) async {
+    await store.markTakenBeforeCreation(occ);
+    if (context.mounted) {
+      showMessage(context, 'Bien noté : ${occ.medName} pris à ${hm(occ.planned)}. '
+          'Touchez la ligne pour corriger l\'heure.');
+    }
   }
 }
 
