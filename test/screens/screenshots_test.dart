@@ -45,7 +45,7 @@ void main() {
 
   final now = DateTime(2026, 11, 22, 12, 40);
   final shots = <String, Widget Function()>{
-    'aujourdhui': () => HomeShell(store: makeStore(now)),
+    'aujourdhui': () => HomeShell(store: makeStore(now), clock: () => now),
     'bibliotheque': () => Scaffold(body: SafeArea(child: LibraryScreen(store: makeStore(now)))),
     'historique': () => Scaffold(body: SafeArea(child: HistoryScreen(store: makeStore(now)))),
     'nouveau-rappel': () => ReminderEditScreen(store: makeStore(now), medId: 'm2'),
@@ -61,7 +61,7 @@ void main() {
     },
     'historique-ponctuelle': () =>
         Scaffold(body: SafeArea(child: HistoryScreen(store: withExtra(makeStore(now), now)))),
-    'aujourdhui-ponctuelle': () => HomeShell(store: withExtra(makeStore(now), now)),
+    'aujourdhui-ponctuelle': () => HomeShell(store: withExtra(makeStore(now), now), clock: () => now),
     'reglages-son': () => Scaffold(body: SafeArea(child: SettingsScreen(store: makeStore(now)))),
     'reglages-vibreur-seul': () {
       final s = makeStore(now);

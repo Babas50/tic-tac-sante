@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,10 +13,49 @@ import 'reminders_list_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-class TodayScreen extends StatelessWidget {
+class TodayScreen extends StatefulWidget {
   final AppStore store;
   final DateTime Function() clock;
   const TodayScreen({super.key, required this.store, this.clock = DateTime.now});
+
+  @override
+  State<TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends State<TodayScreen> {
+  AppStore get store => widget.store;
+  DateTime Function() get clock => widget.clock;
+
+  /// Une clé par prise prévue, pour retrouver sa carte dans la liste.
+  final _keys = <String, GlobalKey>{};
+
+  /// Prise mise en évidence après un appui sur sa case du pilulier.
+  String? _focus;
+  Timer? _focusTimer;
+
+  GlobalKey _keyFor(String k) => _keys.putIfAbsent(k, () => GlobalKey());
+
+  /// Case du pilulier touchée : l'écran défile jusqu'à la carte de la prise,
+  /// encadrée quelques secondes pour la repérer.
+  void _goTo(String k) {
+    setState(() => _focus = k);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _keys[k]?.currentContext;
+      if (ctx != null && ctx.mounted) {
+        Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 350), alignment: 0.15);
+      }
+    });
+    _focusTimer?.cancel();
+    _focusTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _focus = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +73,8 @@ class TodayScreen extends StatelessWidget {
 
         // Prises prévues et prises en plus, mêlées dans l'ordre de l'heure.
         final items = <(DateTime, Widget)>[
-          for (final o in occs) (o.planned, _occurrenceTile(context, o, states[o.key]!)),
+          for (final o in occs)
+            (o.planned, KeyedSubtree(key: _keyFor(o.key), child: _occurrenceTile(context, o, states[o.key]!))),
           for (final o in skipped) (o.planned, BeforeCreationCard(store: store, occ: o)),
           for (final h in manual)
             (
@@ -50,7 +92,7 @@ class TodayScreen extends StatelessWidget {
 
         final children = <Widget>[
           _Header(now: now, name: store.data.profile.name),
-          if (occs.isNotEmpty) _PillBox(occs: occs, states: states, done: done, now: now),
+          if (occs.isNotEmpty) _PillBox(occs: occs, states: states, done: done, now: now, onCell: _goTo),
         ];
 
         if (items.isEmpty) {
@@ -86,7 +128,11 @@ class TodayScreen extends StatelessWidget {
         children.add(const SizedBox(height: 110));
         return Stack(
           children: [
-            ListView(children: children),
+            // Pas de ListView : elle ne construit que les cartes visibles, et le
+            // défilement vers une carte (case du pilulier) doit la trouver.
+            SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+            ),
             // Bouton flottant volontairement différent du « J'ai pris » des
             // cartes (bleu-vert, rectangle pleine largeur) : pilule compacte,
             // jaune comme les prises ponctuelles qu'il crée, bordure dorée et
@@ -130,7 +176,11 @@ class TodayScreen extends StatelessWidget {
   Widget _occurrenceTile(BuildContext context, Occurrence o, OccState st) {
     if (st.status == OccStatus.taken) {
       final entry = store.history.where((h) => h.key == o.key && h.status == HistoryStatus.pris).lastOrNull;
+      // Prise faite : une seule ligne (heure et nom) pour laisser voir ce qui
+      // reste à prendre. Le détail s'ouvre en touchant la ligne.
       return CompactIntakeRow(
+        oneLine: true,
+        highlight: _focus == o.key,
         kind: IntakeKind.taken,
         time: hm(o.planned),
         title: o.medName,
@@ -141,7 +191,7 @@ class TodayScreen extends StatelessWidget {
         },
       );
     }
-    return OccurrenceCard(store: store, occ: o, state: st);
+    return OccurrenceCard(store: store, occ: o, state: st, highlight: _focus == o.key);
   }
 }
 
@@ -176,7 +226,9 @@ class _PillBox extends StatelessWidget {
   final Map<String, OccState> states;
   final int done;
   final DateTime now;
-  const _PillBox({required this.occs, required this.states, required this.done, required this.now});
+  final ValueChanged<String> onCell;
+  const _PillBox(
+      {required this.occs, required this.states, required this.done, required this.now, required this.onCell});
 
   @override
   Widget build(BuildContext context) {
@@ -209,12 +261,12 @@ class _PillBox extends StatelessWidget {
           const SizedBox(height: 12),
           Semantics(
             label: '$done prise${done > 1 ? 's' : ''} faite${done > 1 ? 's' : ''} sur $total',
-            excludeSemantics: true,
             child: Wrap(
               spacing: 8,
               runSpacing: 10,
               children: [
-                for (final o in occs) _Cell(time: hm(o.planned), status: states[o.key]!.status),
+                for (final o in occs)
+                  _Cell(time: hm(o.planned), status: states[o.key]!.status, onTap: () => onCell(o.key)),
               ],
             ),
           ),
@@ -227,7 +279,8 @@ class _PillBox extends StatelessWidget {
 class _Cell extends StatelessWidget {
   final String time;
   final OccStatus status;
-  const _Cell({required this.time, required this.status});
+  final VoidCallback onTap;
+  const _Cell({required this.time, required this.status, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -237,27 +290,43 @@ class _Cell extends StatelessWidget {
       OccStatus.missed => (dangerSoft, dangerRed, Icons.close_rounded, dangerRed),
       OccStatus.upcoming => (Colors.white, const Color(0xFFA9BDBB), null, muted),
     };
-    return SizedBox(
-      width: 56,
-      child: Column(
-        children: [
-          Container(
-            height: 48,
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: border, width: 2),
-            ),
-            alignment: Alignment.center,
-            child: icon == null ? null : Icon(icon, color: color, size: 26),
+    final label = switch (status) {
+      OccStatus.taken => 'pris',
+      OccStatus.snoozed || OccStatus.due => 'à prendre',
+      OccStatus.missed => 'oublié',
+      OccStatus.upcoming => 'prévu',
+    };
+    return Semantics(
+      button: true,
+      label: '$time, $label',
+      hint: 'Aller à cette prise',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: 56,
+          child: Column(
+            children: [
+              Container(
+                height: 48,
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: border, width: 2),
+                ),
+                alignment: Alignment.center,
+                child: icon == null ? null : Icon(icon, color: color, size: 26),
+              ),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(time,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: muted)),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(time,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: muted)),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -347,7 +416,10 @@ class OccurrenceCard extends StatelessWidget {
   final AppStore store;
   final Occurrence occ;
   final OccState state;
-  const OccurrenceCard({super.key, required this.store, required this.occ, required this.state});
+  /// Encadré marqué (arrivée depuis la case du pilulier).
+  final bool highlight;
+  const OccurrenceCard(
+      {super.key, required this.store, required this.occ, required this.state, this.highlight = false});
 
   @override
   Widget build(BuildContext context) {
@@ -370,8 +442,8 @@ class OccurrenceCard extends StatelessWidget {
     };
 
     return SoftCard(
-      borderColor: accent,
-      borderWidth: active ? 2 : 1,
+      borderColor: highlight ? brand : accent,
+      borderWidth: highlight ? 4 : (active ? 2 : 1),
       onTap: () => showOccurrenceSheet(context, store, occ, state,
           onTake: () => _take(context), onSnooze: () => _askSnooze(context)),
       child: Column(

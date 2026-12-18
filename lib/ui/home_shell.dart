@@ -9,7 +9,8 @@ import 'today_screen.dart';
 
 class HomeShell extends StatefulWidget {
   final AppStore store;
-  const HomeShell({super.key, required this.store});
+  final DateTime Function() clock;
+  const HomeShell({super.key, required this.store, this.clock = DateTime.now});
 
   @override
   State<HomeShell> createState() => HomeShellState();
@@ -26,7 +27,7 @@ class HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      TodayScreen(store: widget.store),
+      TodayScreen(store: widget.store, clock: widget.clock),
       LibraryScreen(store: widget.store),
       HistoryScreen(store: widget.store),
       SettingsScreen(store: widget.store),

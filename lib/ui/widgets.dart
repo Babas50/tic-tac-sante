@@ -389,8 +389,13 @@ class CompactIntakeRow extends StatelessWidget {
   final String detail;
   final String? quantity;
   final VoidCallback onTap;
+  /// Ligne réduite à l'heure et au nom (prise faite, écran du jour).
+  final bool oneLine;
+  final bool highlight;
   const CompactIntakeRow(
       {super.key,
+      this.oneLine = false,
+      this.highlight = false,
       required this.kind,
       required this.time,
       required this.title,
@@ -409,6 +414,37 @@ class CompactIntakeRow extends StatelessWidget {
         fontWeight: FontWeight.w700,
         color: extra ? extraInk : muted,
         fontFeatures: const [FontFeature.tabularFigures()]);
+    if (oneLine) {
+      return SoftCard(
+        color: surfaceAlt,
+        borderColor: highlight ? brand : null,
+        borderWidth: highlight ? 4 : 1,
+        padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+        onTap: onTap,
+        child: Semantics(
+          button: true,
+          label: '$time, $title, $detail',
+          excludeSemantics: true,
+          child: Row(
+            children: [
+              StatusDot(kind),
+              const SizedBox(width: 12),
+              Text(time, style: timeStyle.copyWith(fontSize: 17)),
+              const SizedBox(width: 12),
+              Expanded(
+                // Grande police : deux lignes, sinon le nom serait illisible.
+                child: Text(title,
+                    maxLines: big ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: muted)),
+              ),
+              const Icon(Icons.chevron_right_rounded, size: 26, color: muted),
+            ],
+          ),
+        ),
+      );
+    }
     return SoftCard(
       // Prise ponctuelle : fond jaune, contour doré et étiquette, pour la
       // distinguer des traitements réguliers sans dépendre de la couleur seule.
