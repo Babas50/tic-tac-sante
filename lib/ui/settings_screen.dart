@@ -14,6 +14,7 @@ import 'export_screen.dart';
 import 'permissions_panel.dart';
 import 'profile_form.dart';
 import 'theme.dart';
+import 'update_panel.dart';
 import 'widgets.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -163,8 +164,11 @@ class SettingsScreen extends StatelessWidget {
                         'vous pouvez verrouiller le téléphone pour vérifier.');
                   }
                 })),
+            _Section('Mise à jour'),
+            const UpdatePanel(),
             const SizedBox(height: 16),
-            _Pad(Text('Tic-Tac Santé, application locale sans compte ni serveur.',
+            _Pad(Text('Tic-Tac Santé, application locale sans compte ni serveur. '
+                'Internet ne sert qu\'à rechercher une mise à jour, quand vous le demandez.',
                 style: t.bodySmall, textAlign: TextAlign.center)),
           ],
         );
