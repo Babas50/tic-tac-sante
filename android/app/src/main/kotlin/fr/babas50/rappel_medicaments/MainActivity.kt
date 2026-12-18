@@ -4,12 +4,14 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -21,6 +23,9 @@ import java.io.File
  * fichier.
  *
  * Canal « sons » : sélecteur de sonneries Android pour les rappels.
+ *
+ * Canal « maj » : version installée, puis installation de l'APK téléchargé
+ * depuis la dernière Release GitHub (Android demande toujours confirmation).
  */
 class MainActivity : FlutterActivity() {
     private var pendingSound: MethodChannel.Result? = null
@@ -31,6 +36,27 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "pickSound" -> pickSound(call.argument<String>("current"), result)
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fr.babas50.tictac/maj")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "version" -> {
+                        val info = packageManager.getPackageInfo(packageName, 0)
+                        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            info.longVersionCode
+                        } else {
+                            @Suppress("DEPRECATION")
+                            info.versionCode.toLong()
+                        }
+                        result.success(mapOf("name" to (info.versionName ?: ""), "code" to code))
+                    }
+                    "install" -> {
+                        val path = call.argument<String>("path")
+                        if (path == null) result.error("args", "Chemin manquant", null)
+                        else installApk(File(path), result)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -147,6 +173,76 @@ class MainActivity : FlutterActivity() {
                 result.success(mapOf("uri" to uri.toString(), "title" to title))
             }
         }
+    }
+
+    /**
+     * Ouvre l'écran d'installation d'Android pour [apk]. Renvoie « started »,
+     * « permission » (l'écran « Installer des applis inconnues » est ouvert :
+     * la personne autorise puis réessaie) ou « signature » (APK signé avec une
+     * autre clé : Android refuserait la mise à jour).
+     */
+    private fun installApk(apk: File, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")))
+                result.success("permission")
+            } catch (e: Exception) {
+                result.error("maj", "Réglage « Installer des applis inconnues » introuvable", null)
+            }
+            return
+        }
+        // La lecture de la signature d'un gros APK prend un moment : hors du fil principal.
+        Thread {
+            val same = sameSignature(apk)
+            runOnUiThread {
+                if (!same) {
+                    result.success("signature")
+                    return@runOnUiThread
+                }
+                try {
+                    val uri = FileProvider.getUriForFile(this, "$packageName.maj", apk)
+                    val install = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(install)
+                    result.success("started")
+                } catch (e: Exception) {
+                    result.error("maj", e.message, null)
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * Vrai si [apk] est signé avec la même clé que l'appli installée. En cas de
+     * doute (signature illisible), renvoie vrai et laisse Android trancher.
+     */
+    private fun sameSignature(apk: File): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signing = packageManager
+                .getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES)?.signingInfo
+            val certs = when {
+                signing == null -> null
+                signing.hasMultipleSigners() -> signing.apkContentsSigners
+                else -> signing.signingCertificateHistory
+            }
+            certs == null || certs.isEmpty() || certs.any {
+                packageManager.hasSigningCertificate(packageName, it.toByteArray(),
+                    PackageManager.CERT_INPUT_RAW_X509)
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            val archive = packageManager
+                .getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNATURES)?.signatures
+            @Suppress("DEPRECATION")
+            val mine = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
+            archive == null || mine == null || archive.toSet() == mine.toSet()
+        }
+    } catch (e: Exception) {
+        true
     }
 
     /** Copie [file] dans Téléchargements et renvoie son adresse content://, ou null avant Android 10. */

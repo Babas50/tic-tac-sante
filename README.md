@@ -1,6 +1,6 @@
 # Tic-Tac Santé
 
-Application Android simple et sobre qui rappelle l'heure des médicaments. Elle fonctionne **sans internet, sans compte et sans serveur** : tout reste sur le téléphone.
+Application Android simple et sobre qui rappelle l'heure des médicaments. Elle fonctionne **sans internet, sans compte et sans serveur** : tout reste sur le téléphone. Internet ne sert qu'au bouton **Mise à jour**, quand vous l'utilisez, et aucune donnée n'est envoyée.
 
 - Rappels **tous les jours**, **1 jour sur 2**, **1 jour sur 3**, **tous les N jours**, **certains jours de la semaine** ou **une seule fois**, à une ou plusieurs heures (y compris en modifiant un rappel existant : touchez une heure pour la changer, chaque heure ajoutée devient un rappel de plus), avec la quantité de votre choix (½ comprimé, 2 gouttes...).
 - **Durée du traitement** : sans date de fin, ou **pendant N jours** (raccourcis 5, 7, 10, 14, 30 jours, ou choix du dernier jour). Si le traitement **a déjà commencé**, indiquez son premier jour : la durée se compte depuis ce jour-là (« Aujourd'hui : jour 4 sur 10 »), sans compter d'oubli avant la création du rappel. Le rappel s'arrête tout seul après le dernier jour, la notification du dernier jour le signale, et la liste des rappels affiche « Jusqu'au ... inclus » puis « Terminé le ... ».
@@ -71,7 +71,13 @@ Sur Android 9 ou plus ancien, le PDF reste dans l'application (pas de copie dans
 
 ### Mettre à jour
 
-Téléchargez le nouvel APK depuis la même page et installez-le par-dessus : les données sont conservées. Par précaution, faites d'abord **Réglages > Sauvegarder mes données**.
+Depuis l'application : **Réglages > Mise à jour > Rechercher une mise à jour**. Si une nouvelle version est publiée, touchez **Télécharger et installer**, puis **Installer** sur l'écran d'Android. Les données sont conservées.
+
+- La première fois, Android demande d'autoriser Tic-Tac Santé à installer des applications : activez **Autoriser cette source** puis revenez en arrière, l'installation reprend.
+- L'application compare son numéro de build à celui de la dernière Release GitHub. Elle n'installe que les APK signés avec la même clé (ceux des Releases) ; un APK d'essai de PR ne peut pas remplacer la version installée.
+- Le dépôt doit rester **public** : l'application lit la Release sans compte ni jeton.
+
+Sans le bouton (versions plus anciennes) : téléchargez le nouvel APK depuis la même page et installez-le par-dessus. Par précaution, faites d'abord **Réglages > Sauvegarder mes données**.
 
 ## Changer de téléphone
 
