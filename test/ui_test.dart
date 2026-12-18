@@ -24,6 +24,7 @@ import 'package:rappel_medicaments/ui/reminders_list_screen.dart';
 import 'package:rappel_medicaments/ui/settings_screen.dart';
 import 'package:rappel_medicaments/ui/theme.dart';
 import 'package:rappel_medicaments/ui/today_screen.dart';
+import 'package:rappel_medicaments/ui/widgets.dart';
 
 import 'sample.dart';
 
@@ -357,7 +358,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('ne compte pas comme oubliée'), findsNothing);
     expect(find.text('1 prise sur 5'), findsOneWidget);
-    expect(find.textContaining('Pris à 08:00'), findsOneWidget);
+    // La ligne réduite n'affiche plus l'heure réelle : elle est dans le détail.
+    expect(tester.widget<CompactIntakeRow>(find.byType(CompactIntakeRow)).detail, 'Pris à 08:00');
   });
 
   testWidgets('les boutons font au moins 52 px de haut', (tester) async {
@@ -382,12 +384,53 @@ void main() {
     final taken = store.history.firstWhere((h) => h.id == 'h1');
     // Plus de bouton « Annuler » sur la ligne.
     expect(find.textContaining('Annuler'), findsNothing);
-    await tester.tap(find.textContaining('Pris à ${hm(taken.actual!)}'));
+    await tester.tap(find.text(taken.medName).first);
     await tester.pumpAndSettle();
     expect(find.text('Corriger l\'heure ou la quantité'), findsOneWidget);
     await tester.tap(find.text('Je ne l\'ai pas pris'));
     await tester.pumpAndSettle();
     expect(store.history.any((h) => h.id == 'h1'), isFalse);
+  });
+
+  testWidgets('une prise faite se réduit à l\'heure et au nom, sur une ligne', (tester) async {
+    tester.view.physicalSize = const Size(411 * 2, 6000 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final store = makeStore(now);
+    final noon = DateTime(now.year, now.month, now.day, 12, 40);
+    await tester.pumpWidget(wrap(Scaffold(body: TodayScreen(store: store, clock: () => noon)), 1.0));
+    final row = find.byType(CompactIntakeRow);
+    expect(row, findsOneWidget);
+    expect(find.descendant(of: row, matching: find.text('08:00')), findsOneWidget);
+    // Ni quantité, ni « Pris à » ; le nom tient sur une ligne.
+    expect(find.descendant(of: row, matching: find.textContaining('comprimé')), findsNothing);
+    expect(find.descendant(of: row, matching: find.textContaining('Pris à')), findsNothing);
+    final name = tester.widget<Text>(find.descendant(of: row, matching: find.text(store.history.first.medName)));
+    expect(name.maxLines, 1); // (2 en très grande police)
+    expect(tester.getSize(row).height, lessThan(70));
+  });
+
+  testWidgets('toucher une case du pilulier amène à la carte de la prise, encadrée', (tester) async {
+    tester.view.physicalSize = const Size(411 * 2, 700 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final store = makeStore(now);
+    final noon = DateTime(now.year, now.month, now.day, 12, 40);
+    await tester.pumpWidget(wrap(Scaffold(body: TodayScreen(store: store, clock: () => noon)), 1.0));
+    final card = find.byWidgetPredicate((w) => w is OccurrenceCard && hm(w.occ.planned) == '22:30');
+    // Hors de l'écran au départ.
+    expect(tester.getRect(card).top, greaterThan(700));
+    expect(tester.widget<OccurrenceCard>(card).highlight, isFalse);
+    // La case est la première occurrence du texte (le pilulier est en haut).
+    await tester.tap(find.text('22:30').first);
+    await tester.pumpAndSettle();
+    final r = tester.getRect(card);
+    expect(r.top, greaterThanOrEqualTo(0));
+    expect(r.top, lessThan(700));
+    expect(tester.widget<OccurrenceCard>(card).highlight, isTrue);
+    // L'encadré disparaît au bout de quelques secondes.
+    await tester.pump(const Duration(seconds: 4));
+    expect(tester.widget<OccurrenceCard>(card).highlight, isFalse);
   });
 
   testWidgets('historique : toucher un oubli propose « En fait, je l\'ai pris »', (tester) async {
